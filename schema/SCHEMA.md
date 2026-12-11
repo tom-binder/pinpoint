@@ -20,7 +20,7 @@ One schema for design comments from every source: coded pages (pinpoint overlay)
 
 | Form | Example | Result |
 |---|---|---|
-| Alias + colon | `D: Teamnamen größer` · `design: …` · `ux: …` | type `design` |
+| Alias + colon | `D: Team names larger` · `design: …` · `ux: …` | type `design` |
 | Blocker | `D!: …` · `content!: …` | `blocker: true` |
 | AI finding | `[AI-L] …` · `[AI-D!] …` (German alias `[KI-…]`) | `origin: "ai"` |
 | Older bracket form | `[D] …` · `[D!] …` | type, blocker |
@@ -53,7 +53,7 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
     "target": {                              // one of:
       "kind": "element", "url": "…", "route": "/pattern/badge", "pageTitle": "…",
       "selector": "#main > section:nth-of-type(2) > dl", "tag": "dl", "role": "Key figures",
-      "label": "„Begriffe gesamt 360 …“", "section": "Section „…“", "textSnippet": "first 90 chars",
+      "label": "\"Total terms 360 …\"", "section": "Section \"…\"", "textSnippet": "first 90 chars",
       "rect": { "width": 1150, "height": 105 }, "viewport": { "width": 1440, "height": 900 },
       "position": { "xPct": 49.8, "yDoc": 436 }, "context": { "theme": "dark" }
     } | { "kind": "screen", "route": "…", "viewport": {…}, "position": {…} }

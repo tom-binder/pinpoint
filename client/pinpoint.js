@@ -74,7 +74,7 @@ class PinpointOverlay extends HTMLElement {
     this.t = UI[this.lang];
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>${STYLES}</style>
-      <div class="layer"><div class="hl" hidden></div><div class="pins"></div></div>
+      <div class="layer"><div class="hl" hidden></div><svg class="links" aria-hidden="true"></svg><div class="pins"></div></div>
       <div class="banner" hidden></div>
       <div class="composer" hidden></div>
       <aside class="panel" hidden></aside>
@@ -85,6 +85,7 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('mouseover', (e) => this.onPinHover(e));
     this.root.addEventListener('input', (e) => this.onInput(e));
     this.root.addEventListener('change', (e) => this.onChange(e));
+    this.root.addEventListener('scroll', () => this.schedule(), true); // panel list (scroll does not leave the shadow root)
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.closest('.composer') ? this.save() : this.onAction({ target: e.target.closest('.card')?.querySelector('[data-a="reply"]') }); }
       if (e.key === 'Escape') { e.stopPropagation(); this.closeComposer(); }
@@ -283,23 +284,38 @@ class PinpointOverlay extends HTMLElement {
       <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label>
       <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>`;
     c.hidden = false;
-    const w = 340;
-    c.style.left = `${Math.min(Math.max(8, x + 12), innerWidth - w - 8)}px`;
-    c.style.top = `${Math.min(Math.max(8, y + 12), innerHeight - 330)}px`;
+    const pos = this.besideRect(el.getBoundingClientRect(), c.offsetWidth || 340, c.offsetHeight || 330, x, y);
+    c.style.left = `${pos.left}px`;
+    c.style.top = `${pos.top}px`;
     this.setType('design');
+    this.renderLinks();
     c.querySelector('textarea').focus();
+  }
+
+  /** Place a box of w×h next to rect r (right, left, below, above) so the element stays visible; else near the click. */
+  besideRect(r, w, h, x, y) {
+    const gap = 72, m = 8;
+    const clampTop = (t) => Math.min(Math.max(m, t), innerHeight - h - m);
+    const clampLeft = (l) => Math.min(Math.max(m, l), innerWidth - w - m);
+    if (r.right + gap + w + m <= innerWidth) return { left: r.right + gap, top: clampTop(r.top - 40) };
+    if (r.left - gap - w - m >= 0) return { left: r.left - gap - w, top: clampTop(r.top - 40) };
+    if (r.bottom + gap + h + m <= innerHeight) return { left: clampLeft(r.left), top: r.bottom + gap };
+    if (r.top - gap - h - m >= 0) return { left: clampLeft(r.left), top: r.top - gap - h };
+    return { left: clampLeft(x + 12), top: clampTop(y + 12) };
   }
 
   setType(type) {
     if (!this.compose) return;
     this.compose.type = type;
     for (const b of this.root.querySelectorAll('.composer [data-a="type"]')) b.setAttribute('aria-checked', String(b.dataset.v === type));
+    this.renderLinks();
   }
 
   closeComposer() {
     this.compose = null;
     this.$('.composer').hidden = true;
     this.highlight(null);
+    this.renderLinks();
   }
 
   async save() {
@@ -323,7 +339,7 @@ class PinpointOverlay extends HTMLElement {
   onChange(e) {
     const f = e.target.dataset.f;
     if (f === 'blocker' && this.compose) this.compose.blocker = e.target.checked;
-    if (f === 'screen' && this.compose) this.compose.screen = e.target.checked;
+    if (f === 'screen' && this.compose) { this.compose.screen = e.target.checked; this.renderLinks(); }
     if (f === 'filter') { this.filter = e.target.value; this.renderAll(); }
     if (f === 'here') { this.hereOnly = e.target.checked; this.renderAll(); }
     if (f === 'status') this.call('PATCH', `${API}/${e.target.closest('[data-id]').dataset.id}`, { status: e.target.value });
@@ -405,6 +421,7 @@ class PinpointOverlay extends HTMLElement {
     this.$('.count').textContent = String(this.comments.filter((c) => OPEN_STATUSES.includes(c.status)).length);
     this.renderPins();
     this.renderPanel();
+    this.renderLinks();
   }
 
   /** Where a pin sits: the end of the visible content, not the edge of a full-width block. */
@@ -415,6 +432,18 @@ class PinpointOverlay extends HTMLElement {
       range.selectNodeContents(el);
       const c = range.getBoundingClientRect();
       if (c.width > 0 && c.height > 0 && c.right < r.right - 24) return { top: r.top, right: c.right + 8 };
+    } catch {}
+    return r;
+  }
+
+  /** The visible content box of an element: full-width text blocks shrink to their text. */
+  contentRect(el) {
+    const r = el.getBoundingClientRect();
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const c = range.getBoundingClientRect();
+      if (c.width > 0 && c.height > 0 && c.right < r.right - 24) return { left: r.left, top: r.top, right: c.right, bottom: r.bottom, width: c.right - r.left, height: r.height };
     } catch {}
     return r;
   }
@@ -433,6 +462,41 @@ class PinpointOverlay extends HTMLElement {
       pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${TYPE_COLOR[c.type] || '#334155'}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
     }
     this.$('.pins').innerHTML = pins.join('');
+    this.renderLinks();
+  }
+
+  /** Connector lines: composer → element being commented, selected thread in the panel → its element (or pin). */
+  renderLinks() {
+    const svg = this.$('.links');
+    if (!svg) return;
+    const out = [];
+    const box = (r, color) => out.push(`<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="5" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5 4"/>`);
+    if (this.compose && !this.compose.screen && this.compose.el?.isConnected) {
+      const color = TYPE_COLOR[this.compose.type] || '#2563eb';
+      const from = this.$('.composer').getBoundingClientRect();
+      const to = this.contentRect(this.compose.el);
+      const d = connector(from, to);
+      if (d) out.push(link(d, color));
+    } else if (this.panelOpen && this.selected) {
+      const c = this.comments.find((x) => x.id === this.selected);
+      const card = this.root.querySelector('.card.sel');
+      const list = this.$('.list');
+      if (c && card && list && c.target?.route === currentRoute()) {
+        const color = TYPE_COLOR[c.type] || '#334155';
+        const cr = card.getBoundingClientRect(), lr = list.getBoundingClientRect();
+        const top = Math.max(cr.top, lr.top), bottom = Math.min(cr.bottom, lr.bottom);
+        const el = this.resolve(c.target);
+        const er = el && this.contentRect(el);
+        const target = er && er.bottom > 0 && er.top < innerHeight ? er : this.root.querySelector('.pin.sel')?.getBoundingClientRect();
+        if (bottom - top > 24 && target) {
+          if (er && target === er) box(er, color);
+          const from = { left: cr.left, right: cr.left, top, bottom, width: 0, height: bottom - top };
+          const d = connector(from, target);
+          if (d) out.push(link(d, color));
+        }
+      }
+    }
+    svg.innerHTML = out.join('');
   }
 
   renderPanel() {
@@ -470,6 +534,34 @@ class PinpointOverlay extends HTMLElement {
   }
 }
 
+/** Path between two rects: leaves the side of `a` that faces `b`, enters `b` on the facing side; null if they overlap. */
+function connector(a, b) {
+  const pad = 16;
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const bx = (b.left + b.right) / 2, by = (b.top + b.bottom) / 2;
+  if (a.right <= b.left || b.right <= a.left) {
+    const toRight = b.left >= a.right;
+    const x1 = toRight ? a.right : a.left, x2 = toRight ? b.left : b.right;
+    const y1 = clamp(by, a.top + pad, a.bottom - pad), y2 = by;
+    const k = Math.max(30, Math.abs(x2 - x1) / 2) * (toRight ? 1 : -1);
+    return { x1, y1, x2, y2, d: `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}` };
+  }
+  if (a.bottom <= b.top || b.bottom <= a.top) {
+    const down = b.top >= a.bottom;
+    const y1 = down ? a.bottom : a.top, y2 = down ? b.top : b.bottom;
+    const x1 = clamp(bx, a.left + pad, a.right - pad), x2 = bx;
+    const k = Math.max(30, Math.abs(y2 - y1) / 2) * (down ? 1 : -1);
+    return { x1, y1, x2, y2, d: `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}` };
+  }
+  return null;
+}
+
+function link({ x1, y1, x2, y2, d }, color) {
+  return `<path d="${d}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".85"/>`
+    + `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`
+    + `<circle cx="${x1}" cy="${y1}" r="3.5" fill="${color}"/><circle cx="${x2}" cy="${y2}" r="4.5" fill="#fff" stroke="${color}" stroke-width="2"/>`;
+}
+
 const STYLES = `
 :host { all: initial; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; }
 * { box-sizing: border-box; font: inherit; }
@@ -479,6 +571,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2p
 button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 button.ghost { border-color: transparent; color: #b91c1c; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.links { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .hl { position: fixed; border: 2px solid #2563eb; background: rgba(37,99,235,.08); border-radius: 4px; pointer-events: none; }
 .pin { position: fixed; pointer-events: auto; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px 13px 13px 2px; background: var(--c); color: #fff; border: 2px solid #fff; font-weight: 700; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .pin.sel { outline: 3px solid #0f172a; }

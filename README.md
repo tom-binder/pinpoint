@@ -1,4 +1,6 @@
-# pinpoint
+<h1><img src="docs/images/logo-wordmark.svg" alt="pinpoint" height="56"></h1>
+
+English · [Deutsch](README.de.md)
 
 **Comment on coded designs right in the browser.** Click an element, write a note, and a pin sits on it. Every comment lands as JSON + Markdown in your repo, so designers, developers and AI agents all work from one list.
 
@@ -38,9 +40,37 @@ Press **Alt+C** (or 💬) and click any element. Type your note, optionally star
 | `E:` | decision | `M:` | manually changed |
 | `?:` | question | | |
 
-Add `!` for a blocker (`D!:`). Agents write `[AI-L!]`. Words work as aliases too (`ux:`, `copy:`, `frage:` …).
+Words work as aliases too (`design:`, `ux:`, `copy:`, `question:` …; German words as well, see the [schema](schema/SCHEMA.md)). Agents write `[AI-D]`. Without a prefix the type chosen in the composer applies (default: design).
 
-The panel lists comments by status (open · all · resolved), optionally for the current page only. Each thread has replies, a status, **Show** (jumps to the page and the element) and **✓ Resolve**.
+### Why prefixes?
+
+A prefix costs one letter and tells everyone what kind of work a comment asks for – before anyone reads the whole text.
+
+- **Different types need different handling.** `B:` is a defect to fix, `E:` needs someone to decide, not someone to code. `?:` asks and requests no change, so an agent answers instead of editing. `I:` is parked for later and stays out of the current round. `M:` marks a hand-made change that an agent must not overwrite.
+- **Agents act on it.** An agent reading the list can sort and route without guessing intent: answer questions, prepare options for decisions, fix bugs, leave `M:` alone.
+- **Triage at a glance.** Pins are coloured by type, and the Markdown export shows type and prefix per row. "12 open, 3 of them content" tells you who has to act.
+- **One vocabulary everywhere.** The same prefixes work in pinpoint, in Figma comments and in commit or chat messages. Rounds from different sources can be compared and counted the same way.
+- **Fast.** Typing `C:` is quicker than picking from a menu; the type chips in the composer switch automatically as you type.
+
+### Blockers
+
+A `!` before the colon (`D!:`, `C!:`, `[AI-L!]`) marks a **blocker**: this must be fixed before the design is approved or shipped. It is a gate, not a measure of how much you dislike something.
+
+| Use a blocker for | Not for |
+|---|---|
+| The task fails or the flow is broken | Taste and polish ("a bit more air") |
+| Wrong data, prices, legal or safety text | Ideas for later (`I:`) |
+| An accessibility barrier (keyboard trap, unreadable contrast) | Questions you are merely curious about |
+| A missing decision that stops further work | Anything you would accept if time runs out |
+
+- **How to set it:** `!` in the prefix, the **Blocker** checkbox in the composer, or `pinpoint add … --blocker`.
+- **What you see:** the pin shows `7!`, the thread a red **Blocker** tag, and the Markdown export counts blockers in its summary line and marks each row.
+- **Independent of type and status.** Any type can be a blocker (`D!`, `C!`, `B!` …). It stays a blocker until a person resolves the comment; `implemented` is not enough.
+- **pinpoint does not enforce it.** Nothing is locked. The rule lives in your process: work blockers first, and approve a round only when the export shows `Blockers: 0` among open comments. Use blockers sparingly – if half the list is red, the marker stops meaning anything.
+
+### Panel and statuses
+
+The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies, a status, **Show** (jumps to the page and the element) and **✓ Resolve**.
 
 Statuses: `open` → `question` / `in_progress` → `implemented` → `resolved`. A person's reply to a `question` reopens it.
 

@@ -17,7 +17,7 @@ if (shot) {
       const el = document.querySelector('#confirm');
       const r = el.getBoundingClientRect();
       host.setMode(true);
-      host.openComposer(el, r.left + r.width / 2 - 360, r.top - 150);
+      host.openComposer(el, r.left + r.width / 2, r.top + r.height / 2);
       const ta = host.shadowRoot.querySelector('.composer textarea');
       ta.value = 'D!: Primary action reads like a secondary one here – make it full contrast and show the room name in the label';
       ta.dispatchEvent(new Event('input', { bubbles: true }));

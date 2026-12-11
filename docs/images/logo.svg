@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="pinpoint">
+  <!-- The pin shape from the overlay: a speech bubble whose bottom-left corner points at the element. -->
+  <path d="M8 56V24C8 14.6 14.6 8 24 8h16c9.4 0 16 6.6 16 16v8c0 9.4-6.6 16-16 16H18z" fill="#2563eb"/>
+  <!-- Crosshair: the exact spot -->
+  <circle cx="32" cy="28" r="9" fill="none" stroke="#fff" stroke-width="3.5"/>
+  <circle cx="32" cy="28" r="3.2" fill="#fff"/>
+</svg>

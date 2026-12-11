@@ -1,0 +1,131 @@
+<h1><img src="docs/images/logo-wordmark.svg" alt="pinpoint" height="56"></h1>
+
+[English](README.md) · Deutsch
+
+**Kommentare auf gecodeten Designs, direkt im Browser.** Element anklicken, Notiz schreiben – und ein Pin sitzt darauf. Jeder Kommentar landet als JSON + Markdown in deinem Repo, so arbeiten Designer, Entwickler und KI-Agenten mit einer gemeinsamen Liste.
+
+![Das pinpoint-Panel auf einer Demo-App: Pins auf der Seite, Threads mit Antwort eines Agenten und Status](docs/images/overlay.png)
+
+- **Jeder Stack, keine Codeänderung.** Ein lokaler Proxy vor deinem Dev-Server (Vite, Next, Astro, Storybook, Rails …) oder ein statischer Ordner blendet das Overlay ein. HMR und WebSockets laufen durch.
+- **Kontext zu jedem Kommentar.** Route, CSS-Selektor, Rolle, Beschriftung, Abschnitt, Textanfang, Größe, Viewport und optional Seitenkontext (Theme, Plattform). Ein Agent findet das Element, ohne nachzufragen.
+- **Ein Schema für alle Kommentare** ([`pinpoint/1`](schema/SCHEMA.md)). Neun Typen mit kurzen Präfixen, fünf Status, Blocker, KI-Urheberschaft. Dieselben Präfixe funktionieren in Figma-Kommentaren.
+- **Agenten antworten, Menschen schließen ab.** Die CLI listet, ergänzt und beantwortet Kommentare; nur ein Mensch setzt `resolved`.
+- Keine Abhängigkeiten, Node ≥ 18, MIT.
+
+## Schnellstart
+
+```bash
+npm install -g github:tom-binder/pinpoint
+
+# im Projektordner
+pinpoint serve --target 5173      # Dev-Server auf :5173 → http://localhost:4400 öffnen
+pinpoint serve --dir screens/     # oder ein Ordner mit statischem HTML
+```
+
+Kommentare landen in `reviews/pinpoint.json`, daneben ein lesbares Protokoll in `reviews/pinpoint.md`. Beides committen.
+
+Demo aus diesem Repo: `pinpoint serve --dir demo --store demo/comments.json --lang de` → <http://localhost:4400>.
+
+## Kommentieren
+
+**Alt+C** drücken (oder 💬) und ein beliebiges Element anklicken. Notiz schreiben, optional mit einem Präfix am Anfang, und mit **⌘/Strg+Enter** speichern.
+
+![Kommentar schreiben: der Editor an einem Button, Typ-Chips, das Präfix D!: macht daraus einen Design-Blocker](docs/images/composer.png)
+
+| Präfix | Typ | Präfix | Typ |
+|---|---|---|---|
+| `D:` | Design | `B:` | Bug |
+| `C:` | Inhalt (content) | `A:` | Barrierefreiheit (a11y) |
+| `L:` | Logik | `I:` | Idee |
+| `E:` | Entscheidung | `M:` | manuell geändert |
+| `?:` | Frage | | |
+
+Wörter gehen auch (`gestaltung:`, `inhalt:`, `logik:`, `frage:`, `fehler:`, `idee:` …; ebenso die englischen, siehe [Schema](schema/SCHEMA.md)). Agenten schreiben `[AI-D]` (älter: `[KI-D]`). Ohne Präfix gilt der im Editor gewählte Typ (Standard: Design).
+
+### Warum Präfixe?
+
+Ein Präfix kostet einen Buchstaben und sagt allen, welche Art Arbeit ein Kommentar verlangt – bevor jemand den ganzen Text liest.
+
+- **Verschiedene Typen brauchen verschiedene Behandlung.** `B:` ist ein Fehler zum Beheben, `E:` braucht jemanden, der entscheidet – nicht jemanden, der codet. `?:` fragt und verlangt keine Änderung, also antwortet ein Agent, statt zu editieren. `I:` ist für später geparkt und bleibt aus der aktuellen Runde heraus. `M:` markiert eine Handänderung, die ein Agent nicht überschreiben darf.
+- **Agenten handeln danach.** Ein Agent kann die Liste sortieren und verteilen, ohne die Absicht zu raten: Fragen beantworten, für Entscheidungen Optionen vorbereiten, Bugs beheben, `M:` in Ruhe lassen.
+- **Triage auf einen Blick.** Pins sind nach Typ eingefärbt, der Markdown-Export zeigt Typ und Präfix pro Zeile. „12 offen, davon 3 Inhalt" sagt dir, wer handeln muss.
+- **Ein Vokabular überall.** Dieselben Präfixe funktionieren in pinpoint, in Figma-Kommentaren und in Commit- oder Chat-Nachrichten. Runden aus verschiedenen Quellen lassen sich gleich vergleichen und zählen.
+- **Schnell.** `C:` zu tippen geht schneller als die Auswahl in einem Menü; die Typ-Chips im Editor springen beim Tippen automatisch mit.
+
+### Blocker
+
+Ein `!` vor dem Doppelpunkt (`D!:`, `C!:`, `[AI-L!]`) markiert einen **Blocker**: Das muss behoben sein, bevor das Design freigegeben oder ausgeliefert wird. Ein Blocker ist eine Schranke, kein Maß dafür, wie sehr dich etwas stört.
+
+| Blocker für | Kein Blocker für |
+|---|---|
+| Die Aufgabe scheitert oder der Flow ist kaputt | Geschmack und Feinschliff („etwas mehr Luft") |
+| Falsche Daten, Preise, Rechts- oder Sicherheitstexte | Ideen für später (`I:`) |
+| Eine Barriere (Tastaturfalle, unlesbarer Kontrast) | Fragen aus reiner Neugier |
+| Eine fehlende Entscheidung, ohne die es nicht weitergeht | Alles, was du akzeptieren würdest, wenn die Zeit knapp wird |
+
+- **So setzt du ihn:** `!` im Präfix, die Checkbox **Blocker** im Editor oder `pinpoint add … --blocker`.
+- **Das siehst du:** Der Pin zeigt `7!`, der Thread ein rotes **Blocker**-Tag, und der Markdown-Export zählt Blocker in seiner Zusammenfassung und markiert jede Zeile.
+- **Unabhängig von Typ und Status.** Jeder Typ kann ein Blocker sein (`D!`, `C!`, `B!` …). Er bleibt ein Blocker, bis ein Mensch den Kommentar abschließt; `implemented` reicht nicht.
+- **pinpoint erzwingt nichts.** Nichts wird gesperrt. Die Regel lebt in eurem Prozess: Blocker zuerst bearbeiten und eine Runde erst freigeben, wenn der Export unter den offenen Kommentaren `Blocker: 0` zeigt. Sparsam einsetzen – ist die halbe Liste rot, bedeutet die Markierung nichts mehr.
+
+### Panel und Status
+
+Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nur für die aktuelle Seite. Eine Linie verbindet den ausgewählten Thread mit seinem Element und den Editor mit dem angeklickten Element. Jeder Thread hat Antworten, einen Status, **Zeigen** (springt zur Seite und zum Element) und **✓ Erledigt**.
+
+Status: `open` → `question` / `in_progress` → `implemented` → `resolved`. Antwortet ein Mensch auf eine `question`, ist der Kommentar wieder offen.
+
+## Für Agenten
+
+![CLI-Sitzung: Export, Befund ergänzen, als umgesetzt beantworten; die CLI verweigert resolved ohne Menschen](docs/images/cli.png)
+
+```bash
+pinpoint list --out reviews/R3-comments.md      # offene Kommentare als Markdown (oder --json, --status all)
+pinpoint add "[AI-D] Abstände uneinheitlich" --route /checkout --selector "main form"
+pinpoint reply 7 "Erledigt: 18 px, Token num/odds" --status implemented
+pinpoint reply 8 "A oder B?" --status question
+pinpoint status 9 in_progress
+```
+
+Der Browser übernimmt Änderungen innerhalb weniger Sekunden. Die Designerin oder der Designer prüft `implemented`-Kommentare und schließt sie dort ab.
+
+## Vite-Plugin (optional)
+
+In einem Vite-Projekt geht es auch ohne Proxy:
+
+```js
+// vite.config.js
+import pinpoint from 'pinpoint/vite';
+export default defineConfig({ plugins: [pinpoint({ store: 'reviews/pinpoint.json', lang: 'de' })] });
+```
+
+Das Overlay lädt nur in `vite dev`; Produktions-Builds bleiben sauber.
+
+## Optionen
+
+| Option | Standard | |
+|---|---|---|
+| `--target <url\|port>` / `--dir <ordner>` | – | genau eins davon |
+| `--port` | 4400 | Proxy-Port |
+| `--store` | `reviews/pinpoint.json` | JSON-Quelle; Markdown-Protokoll daneben |
+| `--lang en\|de` | `PINPOINT_LANG`, `LANG` | Sprache von Protokoll und Overlay (sonst folgt das Overlay dem Browser) |
+
+Seitenkontext für Exporte: `<html data-pinpoint-context="theme=dark,platform=ios">`.
+
+## Grenzen
+
+- Nur lokal (localhost). Kommentare von Stakeholdern auf einer gehosteten Vorschau sind noch nicht abgedeckt.
+- Der Proxy entfernt `Content-Security-Policy` aus HTML-Antworten, damit das Overlay laden kann. Nur für die Entwicklung verwenden.
+- Elemente werden über Selektor und Textanfang wiedergefunden. Nach einem großen Umbau kann ein Pin gestrichelt erscheinen („Element nicht gefunden"); der Kommentar behält Route und Position.
+
+## Entwickeln
+
+```bash
+npm test                  # Schema, Store, Markdown, Proxy, statischer Server
+scripts/screenshots.sh    # erzeugt docs/images aus der Demo neu (lokales Chrome)
+```
+
+pinpoint ist das Kommentarwerkzeug von [design-ops](https://github.com/tom-binder/design-ops), einem KI-gestützten Produktdesign-Prozess, und funktioniert auch eigenständig.
+
+## Lizenz
+
+MIT

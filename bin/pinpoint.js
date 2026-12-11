@@ -17,7 +17,7 @@ Usage
   pinpoint list [--status open|all|<s>,<s>] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
         Export comments as Markdown (default: open ones = open, question, in_progress, implemented)
   pinpoint add <text> [--route /path] [--selector CSS] [--label TEXT] [--type T] [--blocker] [--human]
-        New comment, e.g. an AI finding: pinpoint add "[AI-D] Abstand uneinheitlich" --route / --selector "main h1"
+        New comment, e.g. an AI finding: pinpoint add "[AI-D] Spacing uneven" --route / --selector "main h1"
         (as AI unless --human; without --selector it is a screen comment)
   pinpoint reply <number> <text> [--status implemented|question|in_progress] [--author NAME] [--human]
         Answer in the thread (as agent unless --human)
