@@ -1,0 +1,18 @@
+{
+  "name": "pinpoint",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Comment on coded designs right in the browser – pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
+  "type": "module",
+  "bin": { "pinpoint": "bin/pinpoint.js" },
+  "exports": {
+    ".": "./src/store.js",
+    "./vite": "./src/vite.js",
+    "./schema": "./src/schema.js",
+    "./markdown": "./src/markdown.js"
+  },
+  "files": ["bin", "src", "client", "schema"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "keywords": ["design review", "comments", "annotations", "vite", "proxy", "ai agents"]
+}

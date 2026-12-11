@@ -1,0 +1,74 @@
+# pinpoint comment schema – v1 (`pinpoint/1`)
+
+One schema for design comments from every source: coded pages (pinpoint overlay) and Figma (read by design-ops `figma-comments.py`). Canonical names are English words; **every alias is accepted**, case-insensitive. Implementation: `src/schema.js` (JavaScript, browser + Node). Other implementations state which schema version they follow.
+
+## Types
+
+| Canonical | Aliases (first = short code) | Meaning |
+|---|---|---|
+| `design` | `D`, `ux`, `gestaltung` | Layout, visuals, interaction |
+| `content` | `C`, `text`, `copy`, `inhalt` | Copy, data, imagery |
+| `logic` | `L`, `logik` | Behaviour, rules, flow |
+| `decision` | `E`, `dec`, `entscheidung` | A decision is needed |
+| `question` | `?`, `Q`, `frage` | Question, no change requested |
+| `bug` | `B`, `fehler` | Functional defect |
+| `a11y` | `A`, `barrierefreiheit` | Accessibility |
+| `idea` | `I`, `idee` | Idea for later |
+| `manual` | `M`, `manuell` | Changed by hand – do not overwrite |
+
+## Writing a prefix (in comment text)
+
+| Form | Example | Result |
+|---|---|---|
+| Alias + colon | `D: Teamnamen größer` · `design: …` · `ux: …` | type `design` |
+| Blocker | `D!: …` · `content!: …` | `blocker: true` |
+| AI finding | `[AI-L] …` · `[AI-D!] …` (German alias `[KI-…]`) | `origin: "ai"` |
+| Older bracket form | `[D] …` · `[D!] …` | type, blocker |
+
+Only known aliases count: `E-Mail: …` or `Da: …` stay plain text. Without a prefix the overlay's type choice applies (default `design`).
+
+## Status
+
+| Status | Set by | Meaning |
+|---|---|---|
+| `open` | anyone | new or reopened |
+| `question` | agent | waiting for the designer's reply (a human reply sets it back to `open`) |
+| `in_progress` | agent | being worked on |
+| `implemented` | agent | done, waiting for the designer's visual check |
+| `resolved` | **human only** | checked and closed (UI button or CLI `--human`) |
+
+Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented`, `erledigt`/`closed` → `resolved`.
+
+## Record
+
+```jsonc
+{
+  "schema": "pinpoint/1", "updatedAt": "ISO", "nextNumber": 12,
+  "comments": [{
+    "id": "c-…", "number": 11,              // number: stable, shown as #11 everywhere
+    "source": "web" | "figma",
+    "origin": "human" | "ai",
+    "type": "design", "blocker": false, "status": "open",
+    "text": "…", "author": "optional",
+    "target": {                              // one of:
+      "kind": "element", "url": "…", "route": "/pattern/badge", "pageTitle": "…",
+      "selector": "#main > section:nth-of-type(2) > dl", "tag": "dl", "role": "Key figures",
+      "label": "„Begriffe gesamt 360 …“", "section": "Section „…“", "textSnippet": "first 90 chars",
+      "rect": { "width": 1150, "height": 105 }, "viewport": { "width": 1440, "height": 900 },
+      "position": { "xPct": 49.8, "yDoc": 436 }, "context": { "theme": "dark" }
+    } | { "kind": "screen", "route": "…", "viewport": {…}, "position": {…} }
+      | { "kind": "figma", "fileKey": "…", "nodeId": "1:23", "frameId": "1:2", "nodeName": "…" },
+    "createdAt": "ISO", "updatedAt": "ISO",
+    "replies": [{ "id": "r-…", "origin": "human" | "ai", "author": "optional", "text": "…", "createdAt": "ISO" }]
+  }]
+}
+```
+
+**Finding an element again** after code changes: `selector` first, accepted only if the element's text still starts with `textSnippet`; otherwise the first element with the same `tag` whose text starts with the snippet; otherwise the stored `position` (pin shown dashed as "element not found").
+
+## Markdown export
+
+Same shape as design-ops' Figma export: a summary table (`#`, ID, prefix, type, status, element, author, date, replies, excerpt), then one section per comment with element, selector, text snippet, viewport/context, author/date, text and thread. Language `en` or `de`.
+
+## Versioning
+Additive changes (new alias, new optional field) keep `pinpoint/1`. Renaming or removing a canonical name or field → `pinpoint/2`.

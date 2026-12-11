@@ -1,0 +1,98 @@
+// pinpoint · HTTP layer shared by the proxy, the static server and the Vite plugin.
+// Routes under /__pinpoint/: client assets (client.js, schema.js) and the comment API.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readStore, writeStore, createComment, findComment, addReply, patchComment } from './store.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ASSETS = {
+  '/__pinpoint/client.js': path.join(ROOT, 'client', 'pinpoint.js'),
+  '/__pinpoint/schema.js': path.join(ROOT, 'src', 'schema.js'),
+};
+export const PREFIX = '/__pinpoint/';
+
+/** Script tag injected into every HTML page. */
+export function injectTag({ lang } = {}) {
+  return `<script type="module" src="/__pinpoint/client.js"${lang ? ` data-lang="${lang}"` : ''}></script>`;
+}
+
+/** Insert the tag before </body> (or append). Skips pages that already contain it. */
+export function injectHtml(html, opts) {
+  if (html.includes('/__pinpoint/client.js')) return html;
+  const tag = injectTag(opts);
+  const i = html.toLowerCase().lastIndexOf('</body>');
+  return i === -1 ? html + tag : html.slice(0, i) + tag + html.slice(i);
+}
+
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+  res.statusCode = status;
+  res.setHeader('Content-Type', type);
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const s = Buffer.concat(chunks).toString('utf8');
+      try { resolve(s ? JSON.parse(s) : {}); } catch { reject(Object.assign(new Error('Invalid JSON'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+/**
+ * Handle a request if it belongs to pinpoint. Returns true when handled.
+ * opts: { store: path to JSON, lang: 'en'|'de' (Markdown log) }
+ */
+export async function handle(req, res, opts) {
+  const url = (req.url || '').split('?')[0];
+  if (!url.startsWith(PREFIX)) return false;
+
+  if (ASSETS[url]) {
+    send(res, 200, fs.readFileSync(ASSETS[url], 'utf8'), 'text/javascript; charset=utf-8');
+    return true;
+  }
+  if (url === '/__pinpoint/config') {
+    send(res, 200, { lang: opts.lang || null, store: path.relative(process.cwd(), opts.store) });
+    return true;
+  }
+
+  try {
+    const human = req.headers['x-pinpoint-human'] === '1';
+    const m = url.match(/^\/__pinpoint\/api\/comments(?:\/([^/]+))?(\/replies)?$/);
+    if (!m) return send(res, 404, { error: 'Not found' }), true;
+    const store = readStore(opts.store);
+    const save = () => writeStore(opts.store, store, { lang: opts.lang });
+
+    if (!m[1] && req.method === 'GET') return send(res, 200, store), true;
+    if (!m[1] && req.method === 'POST') {
+      const c = createComment(store, await readBody(req));
+      save();
+      return send(res, 201, c), true;
+    }
+    const c = findComment(store, decodeURIComponent(m[1]));
+    if (m[2] && req.method === 'POST') {
+      addReply(c, await readBody(req), { human });
+      save();
+      return send(res, 201, c), true;
+    }
+    if (req.method === 'PATCH') {
+      patchComment(c, await readBody(req), { human });
+      save();
+      return send(res, 200, c), true;
+    }
+    if (req.method === 'DELETE') {
+      store.comments.splice(store.comments.indexOf(c), 1);
+      save();
+      return send(res, 200, { ok: true }), true;
+    }
+    send(res, 405, { error: 'Method not allowed' });
+  } catch (e) {
+    send(res, e.status || 500, { error: e.message });
+  }
+  return true;
+}
