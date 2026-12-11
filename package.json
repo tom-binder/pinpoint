@@ -1,18 +1,39 @@
 {
   "name": "pinpoint",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
-  "description": "Comment on coded designs right in the browser – pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
+  "description": "Comment on coded designs right in the browser \u2013 pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
   "type": "module",
-  "bin": { "pinpoint": "bin/pinpoint.js" },
+  "bin": {
+    "pinpoint": "bin/pinpoint.js"
+  },
   "exports": {
     ".": "./src/store.js",
-    "./vite": "./src/vite.js",
+    "./vite": {
+      "types": "./src/vite.d.ts",
+      "default": "./src/vite.js"
+    },
     "./schema": "./src/schema.js",
     "./markdown": "./src/markdown.js"
   },
-  "files": ["bin", "src", "client", "schema"],
-  "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test test/*.test.js" },
-  "keywords": ["design review", "comments", "annotations", "vite", "proxy", "ai agents"]
+  "files": [
+    "bin",
+    "src",
+    "client",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "design review",
+    "comments",
+    "annotations",
+    "vite",
+    "proxy",
+    "ai agents"
+  ]
 }

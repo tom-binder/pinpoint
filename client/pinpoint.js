@@ -423,6 +423,7 @@ class PinpointOverlay extends HTMLElement {
   renderPanel() {
     const p = this.$('.panel');
     p.hidden = !this.panelOpen;
+    this.$('.fab').hidden = this.panelOpen; // the panel has its own close button
     if (!this.panelOpen) return;
     const t = this.t;
     const route = currentRoute();
