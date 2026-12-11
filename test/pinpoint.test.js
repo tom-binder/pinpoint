@@ -119,3 +119,17 @@ test('static mode injects into HTML files and lists folders', async () => {
     assert.equal((await get(port, '/%2e%2e/' + path.basename(dir) + 'x/secret')).status, 403);
   } finally { srv.close(); }
 });
+
+test('cli add creates an AI finding on an element, list exports it', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const store = path.join(dir, 'c.json');
+  const bin = new URL('../bin/pinpoint.js', import.meta.url).pathname;
+  execFileSync('node', [bin, 'add', '[AI-L!] Fehlerzustand fehlt', '--route', '/checkout', '--selector', 'main form', '--store', store]);
+  execFileSync('node', [bin, 'add', 'Gesamteindruck zu dicht', '--route', '/', '--type', 'D', '--store', store]);
+  const s = readStore(store);
+  assert.deepEqual([s.comments[0].type, s.comments[0].blocker, s.comments[0].origin, s.comments[0].target.kind], ['logic', true, 'ai', 'element']);
+  assert.deepEqual([s.comments[1].type, s.comments[1].target.kind], ['design', 'screen']);
+  const md = execFileSync('node', [bin, 'list', '--store', store, '--lang', 'de']).toString();
+  assert.match(md, /`\[AI-L!\]`/);
+});

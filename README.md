@@ -24,6 +24,7 @@ In the browser: **Alt+C** or 💬 → click an element → type, optionally with
 
 ```bash
 pinpoint list --out reviews/R3-comments.md          # open comments as Markdown (or --json)
+pinpoint add "[AI-D] Spacing uneven" --route /checkout --selector "main form"   # finding on an element
 pinpoint reply 7 "Done: 18 px, token num/odds" --status implemented
 pinpoint reply 8 "A or B?" --status question
 pinpoint status 9 in_progress

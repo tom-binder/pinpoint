@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from '../src/server.js';
-import { readStore, writeStore, findComment, addReply, setStatus, DEFAULT_STORE } from '../src/store.js';
+import { readStore, writeStore, findComment, addReply, setStatus, createComment, DEFAULT_STORE } from '../src/store.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { OPEN_STATUSES, canonicalStatus, uiLang } from '../src/schema.js';
 
@@ -16,6 +16,9 @@ Usage
         Serve static HTML (e.g. key screens) with the overlay
   pinpoint list [--status open|all|<s>,<s>] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
         Export comments as Markdown (default: open ones = open, question, in_progress, implemented)
+  pinpoint add <text> [--route /path] [--selector CSS] [--label TEXT] [--type T] [--blocker] [--human]
+        New comment, e.g. an AI finding: pinpoint add "[AI-D] Abstand uneinheitlich" --route / --selector "main h1"
+        (as AI unless --human; without --selector it is a screen comment)
   pinpoint reply <number> <text> [--status implemented|question|in_progress] [--author NAME] [--human]
         Answer in the thread (as agent unless --human)
   pinpoint status <number> <status> [--human]
@@ -62,6 +65,16 @@ try {
     if (flags.out) { fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true }); fs.writeFileSync(flags.out, md); console.log(`${comments.length} → ${flags.out}`); }
     if (flags.json) { fs.writeFileSync(flags.json, JSON.stringify({ ...data, comments }, null, 2) + '\n'); console.log(`${comments.length} → ${flags.json}`); }
     if (!flags.out && !flags.json) process.stdout.write(md);
+  } else if (cmd === 'add') {
+    const text = pos.join(' ');
+    if (!text) fail('usage: pinpoint add <text> [--route …] [--selector …]');
+    const data = readStore(store);
+    const target = flags.selector
+      ? { kind: 'element', route: flags.route || '/', selector: String(flags.selector), label: flags.label ? String(flags.label) : undefined, textSnippet: flags.snippet ? String(flags.snippet) : undefined }
+      : { kind: 'screen', route: flags.route || '/' };
+    const c = createComment(data, { text, type: flags.type, blocker: flags.blocker ? true : undefined, origin: flags.human ? 'human' : 'ai', author: flags.author, target });
+    writeStore(store, data, { lang });
+    console.log(`#${c.number} + ${c.type}${c.blocker ? '!' : ''} (${c.origin}) ${target.route}`);
   } else if (cmd === 'reply') {
     const [ref, ...rest] = pos;
     if (!ref || !rest.length) fail('usage: pinpoint reply <number> <text> [--status …]');
