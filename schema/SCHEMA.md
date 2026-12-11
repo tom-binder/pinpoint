@@ -64,6 +64,8 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
 }
 ```
 
+**Route** = path plus hash route (`#/…`); the query string is ignored for matching, the full address stays in `url`.
+
 **Finding an element again** after code changes: `selector` first, accepted only if the element's text still starts with `textSnippet`; otherwise the first element with the same `tag` whose text starts with the snippet; otherwise the stored `position` (pin shown dashed as "element not found").
 
 ## Markdown export

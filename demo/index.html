@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-pinpoint-context="theme=light,breakpoint=desktop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larch Rooms – Book a room</title>
+<!-- pinpoint demo: a fictional key screen. Try it: pinpoint serve --dir demo --store demo/comments.json -->
+<style>
+  :root { --ink:#1c2321; --muted:#5b6662; --line:#e3e7e4; --bg:#f6f7f4; --card:#fff; --accent:#2f6f4f; --accent-ink:#fff; --warm:#e9a23b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:32px; padding:16px 40px; background:var(--card); border-bottom:1px solid var(--line); }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
+  .logo span { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,#2f6f4f,#8cc084); }
+  nav a { color:var(--muted); text-decoration:none; margin-right:24px; font-weight:500; }
+  nav a[aria-current] { color:var(--ink); border-bottom:2px solid var(--accent); padding-bottom:4px; }
+  .avatar { margin-left:auto; width:36px; height:36px; border-radius:50%; background:#d6e4dc; display:grid; place-items:center; font-weight:600; color:var(--accent); }
+  main { display:grid; grid-template-columns: 1fr 360px; gap:32px; padding:32px 40px; max-width:1360px; }
+  h1 { font-size:32px; line-height:1.2; margin:0 0 4px; letter-spacing:-.01em; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .filters { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:6px 14px; font-size:14px; color:var(--ink); }
+  .chip[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:20px; }
+  .room { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .img { height:120px; }
+  .room .body { padding:14px 16px 16px; }
+  .room h3 { margin:0; font-size:17px; }
+  .meta { color:var(--muted); font-size:14px; margin:2px 0 12px; }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .free { font-size:13px; font-weight:600; color:var(--accent); background:#e4f0e9; border-radius:6px; padding:2px 8px; }
+  .busy { font-size:13px; font-weight:600; color:#8a5a12; background:#fbefdc; border-radius:6px; padding:2px 8px; }
+  .btn { border:0; border-radius:10px; padding:8px 14px; font-weight:600; font-size:14px; background:var(--accent); color:var(--accent-ink); cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  aside.booking { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; align-self:start; }
+  aside h2 { margin:0 0 16px; font-size:20px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin:12px 0 4px; }
+  input, select { width:100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:15px; background:#fbfcfa; color:var(--ink); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .total { display:flex; justify-content:space-between; margin:18px 0 14px; padding-top:14px; border-top:1px solid var(--line); font-weight:600; }
+  aside .btn { width:100%; padding:12px; font-size:15px; }
+  .stats { display:flex; gap:12px; margin-top:28px; }
+  .stat { flex:1; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .stat b { display:block; font-size:24px; }
+  .stat span { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span></span>Larch Rooms</div>
+  <nav aria-label="Main"><a href="#" aria-current="page">Book</a><a href="#">My bookings</a><a href="#">Teams</a><a href="#">Reports</a></nav>
+  <div class="avatar" aria-label="Alex Moreno">AM</div>
+</header>
+<main>
+  <section aria-labelledby="t">
+    <h1 id="t">Good morning, Alex</h1>
+    <p class="sub">12 rooms free in Building B today · Wednesday, 16 December</p>
+    <div class="filters" role="toolbar" aria-label="Filters">
+      <button class="chip" aria-pressed="true">All rooms</button><button class="chip" aria-pressed="false">Up to 4 people</button>
+      <button class="chip" aria-pressed="false">With screen</button><button class="chip" aria-pressed="false">Quiet zone</button><button class="chip" aria-pressed="false">Floor 3</button>
+    </div>
+    <div class="grid">
+      <article class="room" data-testid="room-fern"><div class="img" style="background:linear-gradient(135deg,#b7d3c2,#6e9f86)"></div><div class="body"><h3>Fern</h3><div class="meta">Floor 3 · 4 seats · Screen</div><div class="row"><span class="free">Free until 14:00</span><button class="btn">Book</button></div></div></article>
+      <article class="room" data-testid="room-birch"><div class="img" style="background:linear-gradient(135deg,#efd9b4,#d79c5b)"></div><div class="body"><h3>Birch</h3><div class="meta">Floor 3 · 8 seats · Whiteboard</div><div class="row"><span class="busy">Busy · free at 11:30</span><button class="btn ghost">Notify me</button></div></div></article>
+      <article class="room" data-testid="room-moss"><div class="img" style="background:linear-gradient(135deg,#c9d6e8,#7d97bf)"></div><div class="body"><h3>Moss</h3><div class="meta">Floor 2 · 2 seats · Quiet</div><div class="row"><span class="free">Free all day</span><button class="btn">Book</button></div></div></article>
+      <article class="room" data-testid="room-cedar"><div class="img" style="background:linear-gradient(135deg,#e3c9d9,#b07a9c)"></div><div class="body"><h3>Cedar</h3><div class="meta">Floor 1 · 12 seats · Video</div><div class="row"><span class="free">Free until 16:00</span><button class="btn">Book</button></div></div></article>
+      <article class="room" data-testid="room-alder"><div class="img" style="background:linear-gradient(135deg,#d4e3c3,#93b36c)"></div><div class="body"><h3>Alder</h3><div class="meta">Floor 2 · 6 seats · Screen</div><div class="row"><span class="busy">Busy · free at 13:00</span><button class="btn ghost">Notify me</button></div></div></article>
+      <article class="room" data-testid="room-rowan"><div class="img" style="background:linear-gradient(135deg,#f0d0c4,#d27f62)"></div><div class="body"><h3>Rowan</h3><div class="meta">Floor 3 · 4 seats · Quiet</div><div class="row"><span class="free">Free after 10:00</span><button class="btn">Book</button></div></div></article>
+    </div>
+    <div class="stats"><div class="stat"><b>3</b><span>bookings this week</span></div><div class="stat"><b>86 %</b><span>building occupancy</span></div><div class="stat"><b>2</b><span>waitlists</span></div></div>
+  </section>
+  <aside class="booking" aria-label="Booking">
+    <h2>Fern · Floor 3</h2>
+    <label for="d">Date</label><input id="d" value="Wed, 16 Dec">
+    <div class="two"><div><label for="f">From</label><select id="f"><option>10:00</option></select></div><div><label for="u">Until</label><select id="u"><option>11:30</option></select></div></div>
+    <label for="p">Attendees</label><input id="p" value="Alex Moreno, Sam Park">
+    <label for="n">Title</label><input id="n" placeholder="e.g. Design review">
+    <div class="total"><span>1 h 30 min</span><span>Fern · 4 seats</span></div>
+    <button class="btn" id="confirm">Confirm booking</button>
+  </aside>
+</main>
+<script src="shot.js" defer></script>
+</body>
+</html>

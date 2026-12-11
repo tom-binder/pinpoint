@@ -133,3 +133,9 @@ test('cli add creates an AI finding on an element, list exports it', async () =>
   const md = execFileSync('node', [bin, 'list', '--store', store, '--lang', 'de']).toString();
   assert.match(md, /`\[AI-L!\]`/);
 });
+
+test('client does not shadow browser globals (CSS.escape is used for ids)', () => {
+  const src = fs.readFileSync(new URL('../client/pinpoint.js', import.meta.url), 'utf8');
+  for (const g of ['CSS', 'document', 'window', 'location', 'history', 'navigator'])
+    assert.doesNotMatch(src, new RegExp(`^(const|let|var|function|class)\\s+${g}\\b`, 'm'), `top-level "${g}" shadows a browser global`);
+});

@@ -40,7 +40,8 @@ const ROLE = {
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const currentRoute = () => location.pathname + location.search + (location.hash.startsWith('#/') ? location.hash : '');
+// Route = path (+ hash route). The query string is not part of it: filters/state in the URL must not hide pins; the full URL is stored as target.url.
+const currentRoute = () => location.pathname + (location.hash.startsWith('#/') ? location.hash : '');
 const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
 
 function pageContext() {
@@ -72,7 +73,7 @@ class PinpointOverlay extends HTMLElement {
     this.lang = uiLang(src?.dataset.lang || navigator.language);
     this.t = UI[this.lang];
     this.root = this.attachShadow({ mode: 'open' });
-    this.root.innerHTML = `<style>${CSS}</style>
+    this.root.innerHTML = `<style>${STYLES}</style>
       <div class="layer"><div class="hl" hidden></div><div class="pins"></div></div>
       <div class="banner" hidden></div>
       <div class="composer" hidden></div>
@@ -148,6 +149,8 @@ class PinpointOverlay extends HTMLElement {
   }
 
   // ---------- element capture ----------
+  q(text) { return this.lang === 'de' ? `„${text}“` : `“${text}”`; }
+
   pickAt(x, y) {
     for (const node of document.elementsFromPoint(x, y)) {
       if (!(node instanceof HTMLElement) && !(node instanceof SVGElement)) continue;
@@ -186,10 +189,10 @@ class PinpointOverlay extends HTMLElement {
     }
     for (let sec = el.closest('section, article, [role="region"]'); sec; sec = sec.parentElement?.closest('section, article, [role="region"]')) {
       const h = sec !== el && sec.querySelector('h1, h2, h3, h4');
-      if (h) return `${R.section} „${textOf(h).slice(0, 48)}“`;
+      if (h) return `${R.section} ${this.q(textOf(h).slice(0, 48))}`;
     }
     const h1 = document.querySelector('main h1, h1');
-    return h1 ? `${R.main} „${textOf(h1).slice(0, 48)}“` : undefined;
+    return h1 ? `${R.main} ${this.q(textOf(h1).slice(0, 48))}` : undefined;
   }
 
   targetFor(el, x, y) {
@@ -199,9 +202,9 @@ class PinpointOverlay extends HTMLElement {
     const snippet = textOf(el).slice(0, 90) || undefined;
     let lbl = el.getAttribute('aria-label') || '';
     if (!lbl && el.id) lbl = textOf(document.querySelector(`label[for="${CSS.escape(el.id)}"]`) || document.createElement('i'));
-    if (!lbl && snippet) lbl = `„${snippet.slice(0, 48)}${snippet.length > 48 ? '…' : ''}“`;
-    if (!lbl && el.getAttribute('placeholder')) lbl = `„${el.getAttribute('placeholder')}“`;
-    if (!lbl && el.getAttribute('alt')) lbl = `„${el.getAttribute('alt')}“`;
+    if (!lbl && snippet) lbl = this.q(`${snippet.slice(0, 48)}${snippet.length > 48 ? '…' : ''}`);
+    if (!lbl && el.getAttribute('placeholder')) lbl = this.q(el.getAttribute('placeholder'));
+    if (!lbl && el.getAttribute('alt')) lbl = this.q(el.getAttribute('alt'));
     const r = el.getBoundingClientRect();
     return {
       kind: 'element', url: location.href, route: currentRoute(), pageTitle: document.title,
@@ -404,6 +407,18 @@ class PinpointOverlay extends HTMLElement {
     this.renderPanel();
   }
 
+  /** Where a pin sits: the end of the visible content, not the edge of a full-width block. */
+  anchorRect(el) {
+    const r = el.getBoundingClientRect();
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const c = range.getBoundingClientRect();
+      if (c.width > 0 && c.height > 0 && c.right < r.right - 24) return { top: r.top, right: c.right + 8 };
+    } catch {}
+    return r;
+  }
+
   renderPins() {
     const route = currentRoute();
     const pins = [];
@@ -411,7 +426,7 @@ class PinpointOverlay extends HTMLElement {
       if (!c.target || c.target.route !== route) continue;
       const el = this.resolve(c.target);
       let x, y;
-      if (el) { const r = el.getBoundingClientRect(); x = r.right - 4; y = r.top - 10; }
+      if (el) { const r = this.anchorRect(el); x = r.right - 4; y = r.top - 10; }
       else if (c.target.position) { x = c.target.position.xPct / 100 * innerWidth; y = c.target.position.yDoc - scrollY; }
       else continue;
       if (y < -30 || y > innerHeight + 30) continue;
@@ -455,7 +470,7 @@ class PinpointOverlay extends HTMLElement {
   }
 }
 
-const CSS = `
+const STYLES = `
 :host { all: initial; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; }
 * { box-sizing: border-box; font: inherit; }
 [hidden] { display: none !important; }

@@ -1,8 +1,8 @@
 {
   "name": "pinpoint",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
-  "description": "Comment on coded designs right in the browser \u2013 pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
+  "description": "Comment on coded designs right in the browser – pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
   "type": "module",
   "bin": {
     "pinpoint": "bin/pinpoint.js"
@@ -20,7 +20,8 @@
     "bin",
     "src",
     "client",
-    "schema"
+    "schema",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
@@ -35,5 +36,10 @@
     "vite",
     "proxy",
     "ai agents"
-  ]
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tom-binder/pinpoint.git"
+  }
 }

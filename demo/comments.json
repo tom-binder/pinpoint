@@ -1,0 +1,123 @@
+{
+  "schema": "pinpoint/1",
+  "updatedAt": "2026-12-11T17:50:53.315Z",
+  "nextNumber": 6,
+  "comments": [
+    {
+      "id": "c-mxja7yj0-6beb16",
+      "number": 1,
+      "source": "web",
+      "origin": "human",
+      "type": "design",
+      "blocker": false,
+      "status": "open",
+      "text": "Filter chips need a count, e.g. \"Floor 3 (4)\" – otherwise people click into empty results",
+      "target": {
+        "kind": "element",
+        "route": "/",
+        "selector": ".filters",
+        "label": "Filters"
+      },
+      "createdAt": "2026-12-11T17:50:52.044Z",
+      "updatedAt": "2026-12-11T17:50:52.044Z",
+      "replies": []
+    },
+    {
+      "id": "c-mxja7ynu-928c68",
+      "number": 2,
+      "source": "web",
+      "origin": "human",
+      "type": "content",
+      "blocker": false,
+      "status": "implemented",
+      "text": "\"12 rooms free\" – say for when. At 3 pm this is misleading.",
+      "target": {
+        "kind": "element",
+        "route": "/",
+        "selector": "main section > p.sub",
+        "label": "\"12 rooms free in Building B today\""
+      },
+      "createdAt": "2026-12-11T17:50:52.217Z",
+      "updatedAt": "2026-12-11T17:50:52.842Z",
+      "replies": [
+        {
+          "id": "r-mxja7z55-955757",
+          "origin": "ai",
+          "text": "Changed to \"12 rooms free now · 9 after 14:00\"; copy updated in 05-content.md.",
+          "createdAt": "2026-12-11T17:50:52.842Z"
+        }
+      ]
+    },
+    {
+      "id": "c-mxja7ys3-5faf20",
+      "number": 3,
+      "source": "web",
+      "origin": "ai",
+      "type": "logic",
+      "blocker": true,
+      "status": "open",
+      "text": "R1-004 · \"Notify me\" has no confirmation state – after the click nothing changes. Proposal: A) button turns into \"We will notify you\" (recommended) · B) toast. Ref: H1 · Z9 · severity 3",
+      "target": {
+        "kind": "element",
+        "route": "/",
+        "selector": "[data-testid=\"room-birch\"] .btn",
+        "label": "Button \"Notify me\""
+      },
+      "createdAt": "2026-12-11T17:50:52.371Z",
+      "updatedAt": "2026-12-11T17:50:52.371Z",
+      "replies": []
+    },
+    {
+      "id": "c-mxja7ywj-20dec0",
+      "number": 4,
+      "source": "web",
+      "origin": "human",
+      "type": "a11y",
+      "blocker": false,
+      "status": "resolved",
+      "text": "Muted labels in the stats are 4.1:1 – below AA for 13 px text",
+      "target": {
+        "kind": "element",
+        "route": "/",
+        "selector": ".stats",
+        "label": "Key figures"
+      },
+      "createdAt": "2026-12-11T17:50:52.530Z",
+      "updatedAt": "2026-12-11T17:50:53.150Z",
+      "replies": [
+        {
+          "id": "r-mxja7z9h-b901cd",
+          "origin": "ai",
+          "text": "Muted text token raised to #4f5a56 (5.2:1).",
+          "createdAt": "2026-12-11T17:50:52.997Z"
+        }
+      ]
+    },
+    {
+      "id": "c-mxja7z0v-13a596",
+      "number": 5,
+      "source": "web",
+      "origin": "human",
+      "type": "question",
+      "blocker": false,
+      "status": "question",
+      "text": "Do all roles need \"Reports\" in the main navigation?",
+      "target": {
+        "kind": "element",
+        "route": "/",
+        "selector": "nav[aria-label=\"Main\"]",
+        "label": "Navigation: Main"
+      },
+      "createdAt": "2026-12-11T17:50:52.686Z",
+      "updatedAt": "2026-12-11T17:50:53.315Z",
+      "replies": [
+        {
+          "id": "r-mxja7zia-20bc4c",
+          "origin": "ai",
+          "text": "Only Admin and Facility have reports today (PRD role matrix). Hide it for Member?",
+          "createdAt": "2026-12-11T17:50:53.314Z"
+        }
+      ]
+    }
+  ]
+}
