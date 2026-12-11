@@ -56,6 +56,15 @@ test('markdown export has the table and sections', () => {
   assert.match(md, /## #1 `\[AI-D\]` Design – Offen/);
 });
 
+test('markdown export links each comment to its page (deep link keeps the query)', () => {
+  const s = emptyStore();
+  createComment(s, { text: 'D: x', target: { kind: 'element', url: 'http://localhost:4400/pattern/a?platform=ios', route: '/pattern/a', pageTitle: 'Pattern [A]', selector: 'h1' } });
+  createComment(s, { text: 'D: y', target: { kind: 'screen', route: '/b' } });
+  const md = renderMarkdown(s, { lang: 'en' });
+  assert.match(md, /- \*\*Page:\*\* \[Pattern A\]\(http:\/\/localhost:4400\/pattern\/a\?platform=ios&pinpoint=1\)/);
+  assert.equal((md.match(/\*\*Page:\*\*/g) || []).length, 1);
+});
+
 test('write/read roundtrip writes JSON + md, broken JSON fails loudly', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
   const file = path.join(dir, 'reviews', 'pinpoint.json');

@@ -7,14 +7,14 @@ const T = {
     title: 'Comments – export', comments: 'Comments', blockers: 'Blockers', byAi: 'by AI', open: 'open',
     cols: '| # | ID | Prefix | Type | Status | Element | Author | Date | Replies | Excerpt |',
     element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', selector: 'Selector',
-    snippet: 'Text', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
+    snippet: 'Text', page: 'Page', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
     none: '_No comments._', figma: 'Figma node', comment: 'Comment',
   },
   de: {
     title: 'Kommentare – Export', comments: 'Kommentare', blockers: 'Blocker', byAi: 'von KI', open: 'offen',
     cols: '| # | ID | Präfix | Typ | Status | Element | Autor | Datum | Antworten | Kurztext |',
     element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', selector: 'Selektor',
-    snippet: 'Text', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
+    snippet: 'Text', page: 'Seite', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
     none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar',
   },
 };
@@ -41,6 +41,16 @@ export function elementOf(c, t) {
   return `${g.role || g.tag || ''} ${g.label || ''} ${where}`.replace(/\s+/g, ' ').trim();
 }
 
+/** Link that opens the commented page with this comment selected (needs pinpoint running at that address). */
+export function pageLink(g, c) {
+  if (!g || !g.url) return null;
+  try {
+    const u = new URL(g.url);
+    u.searchParams.set('pinpoint', String(c.number));
+    return u.href;
+  } catch { return null; }
+}
+
 /** Render the store (or a filtered list) as Markdown. */
 export function renderMarkdown(store, { lang = 'en', comments } = {}) {
   const t = T[lang] || T.en;
@@ -65,6 +75,8 @@ export function renderMarkdown(store, { lang = 'en', comments } = {}) {
     const g = c.target || {};
     out.push(`## #${c.number} \`${prefixOf(c)}\` ${label(c.type, lang)} – ${label(c.status, lang, true)}`, '');
     out.push(`- **${t.element}:** ${elementOf(c, t)}`);
+    const link = pageLink(g, c);
+    if (link) out.push(`- **${t.page}:** [${String(g.pageTitle || g.route || link).replace(/[[\]]/g, '')}](${link})`);
     if (g.section) out.push(`- **${t.section}:** ${g.section}`);
     if (g.selector) out.push(`- **${t.selector}:** \`${g.selector}\``);
     if (g.textSnippet) out.push(`- **${t.snippet}:** „${g.textSnippet}“`);

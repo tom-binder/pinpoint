@@ -7,13 +7,14 @@ const API = '/__pinpoint/api/comments';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
+const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
 const UI = {
   en: {
     comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Esc to leave',
     placeholder: 'What should change? Prefix optional: D: … · C!: … · ?: …', screen: 'Whole screen, no element',
     save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: '✓ Resolve', reopen: 'Reopen',
-    show: 'Show', del: 'Delete', delConfirm: 'Really delete?', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
+    show: 'Show', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
     filterHere: 'This page only', none: 'No comments.', notFound: 'element not found', ai: 'AI', you: 'Designer',
     offline: 'pinpoint server not reachable – comments are not saved.', blocker: 'Blocker', close: 'Close',
     pick: 'Pick a type', screenLabel: 'Screen',
@@ -22,7 +23,7 @@ const UI = {
     comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Esc beendet',
     placeholder: 'Was soll sich ändern? Präfix optional: D: … · C!: … · ?: …', screen: 'Ganzer Screen, kein Element',
     save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: '✓ Erledigt', reopen: 'Wieder öffnen',
-    show: 'Zeigen', del: 'Löschen', delConfirm: 'Wirklich löschen?', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
+    show: 'Zeigen', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
     filterHere: 'Nur diese Seite', none: 'Keine Kommentare.', notFound: 'Element nicht gefunden', ai: 'KI', you: 'Designer',
     offline: 'pinpoint-Server nicht erreichbar – Kommentare werden nicht gespeichert.', blocker: 'Blocker', close: 'Schließen',
     pick: 'Typ wählen', screenLabel: 'Screen',
@@ -42,6 +43,12 @@ const ROLE = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // Route = path (+ hash route). The query string is not part of it: filters/state in the URL must not hide pins; the full URL is stored as target.url.
 const currentRoute = () => location.pathname + (location.hash.startsWith('#/') ? location.hash : '');
+/** Where a comment was written: path + query + hash of target.url (same page state, any host/port), else its route. */
+function pageHref(target) {
+  if (!target) return null;
+  try { if (target.url) { const u = new URL(target.url, location.href); return u.pathname + u.search + u.hash; } } catch {}
+  return target.route || null;
+}
 const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
 
 function pageContext() {
@@ -366,6 +373,7 @@ class PinpointOverlay extends HTMLElement {
     else if (a === 'resolve') this.call('PATCH', `${API}/${id}`, { status: 'resolved' });
     else if (a === 'reopen') this.call('PATCH', `${API}/${id}`, { status: 'open' });
     else if (a === 'show') this.show(id);
+    else if (a === 'others') { this.hereOnly = false; this.renderAll(); }
     else if (a === 'reply') {
       const ta = btn.closest('.card').querySelector('textarea');
       if (ta.value.trim()) await this.call('POST', `${API}/${id}/replies`, { text: ta.value, origin: 'human' });
@@ -385,8 +393,9 @@ class PinpointOverlay extends HTMLElement {
     if (!c) return;
     this.selected = id;
     if (c.target?.route && c.target.route !== currentRoute()) {
+      // Full load of the commented page, with the query string it had (platform, filters, tabs …); the jump finishes after load.
       sessionStorage.setItem(JUMP_KEY, id);
-      location.assign(c.target.route);
+      location.assign(pageHref(c.target));
       return;
     }
     const el = this.resolve(c.target);
@@ -395,12 +404,32 @@ class PinpointOverlay extends HTMLElement {
     setTimeout(() => { this.highlight(el); this.renderAll(); }, 350);
   }
 
+  /** After a page load: finish a jump from the panel, or open a deep link (?pinpoint=12). */
   jumpAfterLoad() {
-    const id = sessionStorage.getItem(JUMP_KEY);
-    if (!id) return;
+    let id = sessionStorage.getItem(JUMP_KEY);
+    const jumped = !!id; // already navigated once: never navigate again (avoids loops after redirects)
     sessionStorage.removeItem(JUMP_KEY);
+    const params = new URLSearchParams(location.search);
+    const ref = params.get(LINK_PARAM);
+    if (ref) {
+      params.delete(LINK_PARAM);
+      const q = params.toString();
+      history.replaceState(history.state, '', location.pathname + (q ? `?${q}` : '') + location.hash);
+      id = this.comments.find((c) => c.id === ref || String(c.number) === ref.replace(/^#/, ''))?.id || id;
+    }
+    const c = id && this.comments.find((x) => x.id === id);
+    if (!c) return;
     this.panelOpen = true;
-    setTimeout(() => this.show(id), 300);
+    this.selected = id;
+    this.renderAll();
+    // Apps render late (lazy routes, data fetches): wait up to 5 s for the element, then show it (or its stored position).
+    const started = Date.now();
+    const tick = () => {
+      if (c.target?.route && c.target.route !== currentRoute()) return jumped ? undefined : this.show(id); // deep link opened on another page
+      if (this.resolve(c.target) || c.target?.kind !== 'element' || Date.now() - started > 5000) return this.show(id);
+      setTimeout(tick, 200);
+    };
+    setTimeout(tick, 150);
   }
 
   onRoute() { this.renderAll(); }
@@ -507,18 +536,19 @@ class PinpointOverlay extends HTMLElement {
     const t = this.t;
     const route = currentRoute();
     const list = this.visible().filter((c) => !this.hereOnly || c.target?.route === route);
+    const elsewhere = this.hereOnly ? this.visible().length - list.length : 0;
     const card = (c) => {
       const lost = c.target?.kind === 'element' && c.target.route === route && !this.resolve(c.target);
       return `<article class="card${c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${TYPE_COLOR[c.type] || '#334155'}">
         <header><span class="badge">#${c.number} ${esc(typeCode(c.type))}${c.blocker ? '!' : ''} ${esc(label(c.type, this.lang))}</span>
           ${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
           <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select></header>
-        <div class="where">${esc(c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`)}${c.target?.route && c.target.route !== route ? ` · <code>${esc(c.target.route)}</code>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
+        <div class="where">${esc(c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`)}${c.target?.route && c.target.route !== route ? ` · <button type="button" class="goto" data-a="show" title="${esc(c.target.pageTitle || pageHref(c.target))}">↗ <code>${esc(c.target.route)}</code></button>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
         <p class="text">${esc(c.text)}</p>
         ${c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}</b> ${esc(r.text)}</div>`).join('')}
         <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
         <div class="actions">
-          <button type="button" data-a="show">${esc(t.show)}</button>
+          <button type="button" data-a="show">${esc(c.target?.route && c.target.route !== route ? t.open : t.show)}</button>
           <button type="button" data-a="reply">${esc(t.reply)}</button>
           ${c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="primary" data-a="resolve">${esc(t.resolve)}</button>`}
           <button type="button" class="ghost" data-a="delete">${esc(t.del)}</button>
@@ -529,7 +559,7 @@ class PinpointOverlay extends HTMLElement {
         <button type="button" data-a="mode" class="${this.mode ? 'primary' : ''}">+ ${esc(t.comment)}</button>
         <button type="button" data-a="close" aria-label="${esc(t.close)}">✕</button></div>
       <label class="row here"><input type="checkbox" data-f="here"${this.hereOnly ? ' checked' : ''}> ${esc(t.filterHere)}</label>
-      <div class="list">${list.length ? list.map(card).join('') : `<p class="empty">${esc(t.none)}</p>`}</div>`;
+      <div class="list">${list.length ? list.map(card).join('') : `<p class="empty">${esc(t.none)}</p>`}${elsewhere ? `<button type="button" class="more" data-a="others">${esc(t.others(elsewhere))}</button>` : ''}</div>`;
     p.querySelector('.card.sel')?.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -601,6 +631,10 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 
 .tag { font-size: 11px; background: #e2e8f0; border-radius: 4px; padding: 1px 5px; }
 .tag.red { background: #fee2e2; color: #b91c1c; }
 .where { font-size: 12px; color: #475569; }
+.more { display: block; width: 100%; margin-top: 4px; color: #2563eb; background: none; border: 1px dashed #cbd5e1; }
+.goto { all: unset; cursor: pointer; color: #2563eb; border-radius: 4px; }
+.goto:hover code, .goto:focus-visible code { text-decoration: underline; }
+.goto:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 .text { margin: 0; white-space: pre-wrap; }
 .reply { font-size: 13px; background: #f1f5f9; border-radius: 6px; padding: 4px 6px; white-space: pre-wrap; }
 .reply.ai { background: #eef2ff; }
