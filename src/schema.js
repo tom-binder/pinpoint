@@ -57,6 +57,24 @@ export function canonicalType(name) {
   return ALIAS_INDEX.get(String(name).trim().toLowerCase()) || null;
 }
 
+// Custom types: any short lowercase word that is not a built-in alias (e.g. "perf", "seo", "brand").
+// Stored as the word itself; its code and label are the word. Additive: still pinpoint/1.
+const CUSTOM = /^[a-zäöüß][a-z0-9äöüß-]{0,23}$/;
+
+/** A valid custom type name (lowercased), or null. Built-in names and aliases never become custom. */
+export function customType(name) {
+  if (!name) return null;
+  const k = String(name).trim().toLowerCase().replace(/\s+/g, '-');
+  return CUSTOM.test(k) && !ALIAS_INDEX.has(k) ? k : null;
+}
+
+/** Built-in type (any alias) or custom type, or null. */
+export function normalizeType(name) {
+  return canonicalType(name) || customType(name);
+}
+
+export const isCustomType = (type) => !!type && !TYPES[type];
+
 /** Resolve a status name or alias to its canonical value, or null. */
 export function canonicalStatus(name) {
   if (!name) return null;
@@ -67,7 +85,7 @@ export function canonicalStatus(name) {
 
 /** Short code for exports (D, C, L, E, ?, B, A, I, M). */
 export function typeCode(type) {
-  return (TYPES[type] || ['?'])[0];
+  return TYPES[type] ? TYPES[type][0] : type || '?';
 }
 
 // Prefix forms at the start of a text:
@@ -75,23 +93,25 @@ export function typeCode(type) {
 //   "[AI-D] …", "[AI-L!] …", "[KI-C] …"                 (AI findings; KI = German alias)
 //   "[D] …", "[D!] …"                                    (older bracket form)
 // A word only counts if it is a known alias, so "E-Mail: …" or "Da: …" are plain text.
-const BRACKET = /^\s*\[(?:(AI|KI)-)?([A-Za-z?]+)(!)?\]\s*/;
-const COLON = /^\s*([A-Za-zÄÖÜäöü?][\wÄÖÜäöüß]*|\?)(!)?\s?:\s*/;
+const BRACKET = /^\s*\[(?:(AI|KI)-)?([A-Za-zÄÖÜäöü?][\wÄÖÜäöüß-]*)(!)?\]\s*/;
+const COLON = /^\s*([A-Za-zÄÖÜäöü?][\wÄÖÜäöüß-]*|\?)(!)?\s?:\s*/;
 
 /**
  * Parse a prefix. Returns { type, blocker, origin, prefix, rest } – type null if no prefix.
  * origin is 'ai' for [AI-…]/[KI-…], otherwise 'human'.
+ * custom: custom type names already in use (e.g. from the store); only these count as prefixes, so free text stays text.
  */
-export function parsePrefix(text) {
+export function parsePrefix(text, custom = []) {
   const s = String(text || '');
+  const known = (w) => canonicalType(w) || (custom.includes(String(w).toLowerCase()) ? String(w).toLowerCase() : null);
   let m = s.match(BRACKET);
   if (m) {
-    const type = canonicalType(m[2]);
+    const type = known(m[2]);
     if (type) return { type, blocker: !!m[3], origin: m[1] ? 'ai' : 'human', prefix: m[0].trim(), rest: s.slice(m[0].length) };
   }
   m = s.match(COLON);
   if (m) {
-    const type = canonicalType(m[1]);
+    const type = known(m[1]);
     if (type) return { type, blocker: !!m[2], origin: 'human', prefix: m[0].trim(), rest: s.slice(m[0].length) };
   }
   return { type: null, blocker: false, origin: 'human', prefix: '', rest: s };

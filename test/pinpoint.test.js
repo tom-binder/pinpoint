@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { parsePrefix, canonicalType, canonicalStatus } from '../src/schema.js';
-import { emptyStore, createComment, setStatus, addReply, readStore, writeStore, mdPathFor } from '../src/store.js';
+import { parsePrefix, canonicalType, canonicalStatus, customType, normalizeType, typeCode } from '../src/schema.js';
+import { emptyStore, createComment, setStatus, addReply, readStore, writeStore, mdPathFor, customTypes, patchComment } from '../src/store.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { createServer } from '../src/server.js';
 
@@ -45,6 +45,35 @@ test('store: create, agent cannot resolve, human can, reply reopens question', (
   assert.equal(c.status, 'resolved');
   assert.equal(createComment(s, { text: 'x' }).number, 2);
   assert.throws(() => createComment(s, { text: '  ' }), /empty/);
+});
+
+test('custom types: any short word, built-in aliases win, prefixes only once known', () => {
+  assert.equal(customType('Perf'), 'perf');
+  assert.equal(customType('dark mode'), 'dark-mode');
+  assert.equal(customType('D'), null);
+  assert.equal(customType('gestaltung'), null);
+  assert.equal(customType('2fa'), null);
+  assert.equal(customType('x'.repeat(25)), null);
+  assert.equal(normalizeType('ux'), 'design');
+  assert.equal(normalizeType('seo'), 'seo');
+  assert.equal(typeCode('seo'), 'seo');
+  assert.equal(parsePrefix('perf: zu langsam').type, null);
+  assert.deepEqual([parsePrefix('perf!: zu langsam', ['perf']).type, parsePrefix('perf!: zu langsam', ['perf']).blocker], ['perf', true]);
+  assert.equal(parsePrefix('[AI-perf] x', ['perf']).origin, 'ai');
+  assert.equal(parsePrefix('E-Mail: x', ['perf']).type, null);
+
+  const s = emptyStore();
+  const a = createComment(s, { text: 'perf: Bild 2 MB', type: 'perf' });
+  assert.deepEqual([a.type, a.text], ['perf', 'Bild 2 MB']);
+  const b = createComment(s, { text: 'PERF!: noch eins' });
+  assert.deepEqual([b.type, b.blocker, b.text], ['perf', true, 'noch eins']);
+  assert.equal(createComment(s, { text: 'seo: x' }).type, 'design');
+  assert.deepEqual(customTypes(s), ['perf']);
+  patchComment(b, { type: 'Brand' });
+  assert.equal(b.type, 'brand');
+  const md = renderMarkdown(s, { lang: 'en' });
+  assert.match(md, /## #1 `perf:` perf – Open/);
+  assert.match(md, /`brand!:`/);
 });
 
 test('markdown export has the table and sections', () => {

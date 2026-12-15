@@ -8,7 +8,7 @@
 
 - **Jeder Stack, keine Codeänderung.** Ein lokaler Proxy vor deinem Dev-Server (Vite, Next, Astro, Storybook, Rails …) oder ein statischer Ordner blendet das Overlay ein. HMR und WebSockets laufen durch.
 - **Kontext zu jedem Kommentar.** Route, CSS-Selektor, Rolle, Beschriftung, Abschnitt, Textanfang, Größe, Viewport und optional Seitenkontext (Theme, Plattform). Ein Agent findet das Element, ohne nachzufragen.
-- **Ein Schema für alle Kommentare** ([`pinpoint/1`](schema/SCHEMA.md)). Neun Typen mit kurzen Präfixen, fünf Status, Blocker, KI-Urheberschaft. Dieselben Präfixe funktionieren in Figma-Kommentaren.
+- **Ein Schema für alle Kommentare** ([`pinpoint/1`](schema/SCHEMA.md)). Neun Typen mit kurzen Präfixen (plus eigene), fünf Status, Blocker, KI-Urheberschaft. Dieselben Präfixe funktionieren in Figma-Kommentaren.
 - **Agenten antworten, Menschen schließen ab.** Die CLI listet, ergänzt und beantwortet Kommentare; nur ein Mensch setzt `resolved`.
 - Keine Abhängigkeiten, Node ≥ 18, MIT.
 
@@ -30,7 +30,7 @@ Demo aus diesem Repo: `pinpoint serve --dir demo --store demo/comments.json --la
 
 **Alt+C** drücken (oder 💬) und ein beliebiges Element anklicken. Notiz schreiben, optional mit einem Präfix am Anfang, und mit **⌘/Strg+Enter** speichern.
 
-![Kommentar schreiben: der Editor an einem Button, Typ-Chips, das Präfix D!: macht daraus einen Design-Blocker](docs/images/composer.png)
+![Kommentar schreiben: der Editor an einem Button, der Typ-Chip, das Präfix D!: macht daraus einen Design-Blocker](docs/images/composer.png)
 
 | Präfix | Typ | Präfix | Typ |
 |---|---|---|---|
@@ -42,6 +42,8 @@ Demo aus diesem Repo: `pinpoint serve --dir demo --store demo/comments.json --la
 
 Wörter gehen auch (`gestaltung:`, `inhalt:`, `logik:`, `frage:`, `fehler:`, `idee:` …; ebenso die englischen, siehe [Schema](schema/SCHEMA.md)). Agenten schreiben `[AI-D]` (älter: `[KI-D]`). Ohne Präfix gilt der im Editor gewählte Typ (Standard: Design).
 
+**Typ wählen, eigene anlegen.** Der Editor zeigt einen Chip mit dem aktuellen Typ. Anklicken (oder per Tab hin) und tippen: Das Menü filtert nach Kürzel, Name oder Alias; ↑/↓ und Enter wählen. Passt nichts, legt Enter einen neuen Typ mit diesem Wort an, z. B. `perf` oder `seo`. Sobald ein eigener Typ benutzt wird, funktioniert er auch als Präfix (`perf: …`, `perf!: …`) und erscheint im Menü, im Export (`perf:`) und in der CLI (`--type perf`).
+
 ### Warum Präfixe?
 
 Ein Präfix kostet einen Buchstaben und sagt allen, welche Art Arbeit ein Kommentar verlangt – bevor jemand den ganzen Text liest.
@@ -50,7 +52,7 @@ Ein Präfix kostet einen Buchstaben und sagt allen, welche Art Arbeit ein Kommen
 - **Agenten handeln danach.** Ein Agent kann die Liste sortieren und verteilen, ohne die Absicht zu raten: Fragen beantworten, für Entscheidungen Optionen vorbereiten, Bugs beheben, `M:` in Ruhe lassen.
 - **Triage auf einen Blick.** Pins sind nach Typ eingefärbt, der Markdown-Export zeigt Typ und Präfix pro Zeile. „12 offen, davon 3 Inhalt" sagt dir, wer handeln muss.
 - **Ein Vokabular überall.** Dieselben Präfixe funktionieren in pinpoint, in Figma-Kommentaren und in Commit- oder Chat-Nachrichten. Runden aus verschiedenen Quellen lassen sich gleich vergleichen und zählen.
-- **Schnell.** `C:` zu tippen geht schneller als die Auswahl in einem Menü; die Typ-Chips im Editor springen beim Tippen automatisch mit.
+- **Schnell.** `C:` zu tippen geht schneller als die Auswahl in einem Menü; der Typ-Chip im Editor springt beim Tippen automatisch mit.
 
 ### Blocker
 
@@ -70,9 +72,11 @@ Ein `!` vor dem Doppelpunkt (`D!:`, `C!:`, `[AI-L!]`) markiert einen **Blocker**
 
 ### Panel und Status
 
-Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nur für die aktuelle Seite. Eine Linie verbindet den ausgewählten Thread mit seinem Element und den Editor mit dem angeklickten Element. Jeder Thread hat Antworten, einen Status, **Zeigen** und **✓ Erledigt**. Das Element unter der Thread-Überschrift (z. B. *Button „Notify me“*) ist ein Link: Ein Klick scrollt zum Element und wählt den Thread aus, auch auf einer anderen Seite; Cmd/Strg-Klick oder „Link kopieren“ liefert den Direktlink.
+Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nur für die aktuelle Seite. Eine Linie verbindet den ausgewählten Thread mit seinem Element und den Editor mit dem angeklickten Element. Jeder Thread hat Antworten, einen Status und am Ende des Threads **✓ Erledigt**; Löschen steckt hinter dem Papierkorb-Symbol und fragt noch einmal nach. Das Element unter der Thread-Überschrift (z. B. *Button „Notify me“*) ist ein Link: Ein Klick scrollt zum Element und wählt den Thread aus, auch auf einer anderen Seite; Cmd/Strg-Klick oder „Link kopieren“ liefert den Direktlink.
 
-**Vom Kommentar zur Seite.** Ein Thread von einer anderen Seite zeigt deren Route als Link und **Seite öffnen** statt **Zeigen**: pinpoint lädt die Seite mit dem Query-String, den sie beim Kommentieren hatte (Plattform, Filter, offener Tab …), wartet, bis das Element gerendert ist, scrollt hin und wählt den Thread aus. Ist „Nur diese Seite“ aktiv, endet die Liste mit „+ N auf anderen Seiten“ – ein Klick zeigt sie. Jeder Kommentar hat außerdem einen Direktlink, `?pinpoint=<Nummer>`, der die Seite mit ausgewähltem Thread öffnet; der Markdown-Export führt ihn bei jedem Kommentar als **Seite**.
+**Die Seite bleibt sichtbar.** ⇤/⇥ dockt das Panel links oder rechts an, an seiner Innenkante lässt sich die Breite ziehen (beides wird gemerkt). Wählst du einen Thread, dessen Element unter dem Panel liegt, wechselt das Panel für diese Ansicht auf die andere Seite. **Kompakt** zeigt eine Zeile pro Thread – Nummer, Typ, Element, Textanfang – und klappt nur den ausgewählten auf.
+
+**Vom Kommentar zur Seite.** Ein Thread von einer anderen Seite zeigt deren Route als Link („Seite öffnen“): pinpoint lädt die Seite mit dem Query-String, den sie beim Kommentieren hatte (Plattform, Filter, offener Tab …), wartet, bis das Element gerendert ist, scrollt hin und wählt den Thread aus. Ist „Nur diese Seite“ aktiv, endet die Liste mit „+ N auf anderen Seiten“ – ein Klick zeigt sie. Jeder Kommentar hat außerdem einen Direktlink, `?pinpoint=<Nummer>`, der die Seite mit ausgewähltem Thread öffnet; der Markdown-Export führt ihn bei jedem Kommentar als **Seite**.
 
 Status: `open` → `question` / `in_progress` → `implemented` → `resolved`. Antwortet ein Mensch auf eine `question`, ist der Kommentar wieder offen.
 

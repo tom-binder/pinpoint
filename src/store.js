@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SCHEMA_ID, STATUSES, canonicalType, canonicalStatus, parsePrefix } from './schema.js';
+import { SCHEMA_ID, STATUSES, normalizeType, canonicalStatus, parsePrefix, isCustomType } from './schema.js';
 import { renderMarkdown } from './markdown.js';
 
 export const DEFAULT_STORE = 'reviews/pinpoint.json';
@@ -41,8 +41,9 @@ const id = (p) => `${p}-${Date.now().toString(36)}-${crypto.randomBytes(3).toStr
 export function createComment(store, input) {
   const text = String(input.text || '').trim();
   if (!text) throw httpError(400, 'Comment text must not be empty');
-  const p = parsePrefix(text);
-  const type = canonicalType(input.type) || p.type || 'design';
+  const given = normalizeType(input.type);
+  const p = parsePrefix(text, [...customTypes(store), ...(isCustomType(given) ? [given] : [])]);
+  const type = given || p.type || 'design';
   const now = new Date().toISOString();
   const c = {
     id: id('c'),
@@ -61,6 +62,11 @@ export function createComment(store, input) {
   };
   store.comments.push(c);
   return c;
+}
+
+/** Custom type names used in the store, in order of first use. */
+export function customTypes(store) {
+  return [...new Set(store.comments.map((c) => c.type).filter(isCustomType))];
 }
 
 export function findComment(store, ref) {
@@ -90,7 +96,7 @@ export function addReply(c, { text, origin = 'human', author, status }, opts = {
 
 export function patchComment(c, patch, opts = {}) {
   if (typeof patch.text === 'string' && patch.text.trim()) c.text = patch.text.trim();
-  if (patch.type) c.type = canonicalType(patch.type) || c.type;
+  if (patch.type) c.type = normalizeType(patch.type) || c.type;
   if (patch.blocker != null) c.blocker = !!patch.blocker;
   if (patch.target !== undefined) c.target = sanitizeTarget(patch.target);
   if (patch.status) setStatus(c, patch.status, opts);

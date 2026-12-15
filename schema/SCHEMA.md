@@ -16,6 +16,10 @@ One schema for design comments from every source: coded pages (pinpoint overlay)
 | `idea` | `I`, `idee` | Idea for later |
 | `manual` | `M`, `manuell` | Changed by hand – do not overwrite |
 
+### Custom types
+
+Besides the nine built-in types, `type` may be any short lowercase word: `^[a-zäöüß][a-z0-9äöüß-]{0,23}$` (spaces become `-`), e.g. `perf`, `seo`, `dark-mode`. A built-in name or alias always resolves to its built-in type, so `ux` stays `design`. A custom type's short code and label are the word itself (prefix `perf:`, AI form `[AI-perf]`). In comment text a custom word only counts as a prefix once that type is used in the store; until then `perf: …` stays plain text unless the type is given explicitly (overlay menu, API `type`, CLI `--type`). Readers that only know the built-in types should show unknown types as they are. Implementation: `customType`, `normalizeType` in `src/schema.js`.
+
 ## Writing a prefix (in comment text)
 
 | Form | Example | Result |
@@ -25,7 +29,7 @@ One schema for design comments from every source: coded pages (pinpoint overlay)
 | AI finding | `[AI-L] …` · `[AI-D!] …` (German alias `[KI-…]`) | `origin: "ai"` |
 | Older bracket form | `[D] …` · `[D!] …` | type, blocker |
 
-Only known aliases count: `E-Mail: …` or `Da: …` stay plain text. Without a prefix the overlay's type choice applies (default `design`).
+Only known aliases (and custom types in use) count: `E-Mail: …` or `Da: …` stay plain text. Without a prefix the overlay's type choice applies (default `design`).
 
 ## Status
 
@@ -48,7 +52,7 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
     "id": "c-…", "number": 11,              // number: stable, shown as #11 everywhere
     "source": "web" | "figma",
     "origin": "human" | "ai",
-    "type": "design", "blocker": false, "status": "open",
+    "type": "design" /* or a custom word */, "blocker": false, "status": "open",
     "text": "…", "author": "optional",
     "target": {                              // one of:
       "kind": "element", "url": "…", "route": "/pattern/badge", "pageTitle": "…",

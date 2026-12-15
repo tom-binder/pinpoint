@@ -8,7 +8,7 @@ English · [Deutsch](README.de.md)
 
 - **Any stack, no code change.** A local proxy in front of your dev server (Vite, Next, Astro, Storybook, Rails …) or a static folder injects the overlay. HMR and WebSockets pass through.
 - **Context with every comment.** Route, CSS selector, role, label, section, text snippet, size, viewport and optional page context (theme, platform). An agent can find the element without asking.
-- **One schema for all comments** ([`pinpoint/1`](schema/SCHEMA.md)). Nine types with short prefixes, five statuses, blockers, AI authorship. The same prefixes work in Figma comments.
+- **One schema for all comments** ([`pinpoint/1`](schema/SCHEMA.md)). Nine types with short prefixes (plus your own), five statuses, blockers, AI authorship. The same prefixes work in Figma comments.
 - **Agents reply, humans resolve.** The CLI lists, adds and answers comments; only a person sets `resolved`.
 - Zero dependencies, Node ≥ 18, MIT.
 
@@ -30,7 +30,7 @@ Try the demo from this repo: `pinpoint serve --dir demo --store demo/comments.js
 
 Press **Alt+C** (or 💬) and click any element. Type your note, optionally starting with a prefix, and save with **⌘/Ctrl+Enter**.
 
-![Writing a comment: the composer on a button, type chips, a D!: prefix turns it into a design blocker](docs/images/composer.png)
+![Writing a comment: the composer on a button, the type chip, a D!: prefix turns it into a design blocker](docs/images/composer.png)
 
 | Prefix | Type | Prefix | Type |
 |---|---|---|---|
@@ -42,6 +42,8 @@ Press **Alt+C** (or 💬) and click any element. Type your note, optionally star
 
 Words work as aliases too (`design:`, `ux:`, `copy:`, `question:` …; German words as well, see the [schema](schema/SCHEMA.md)). Agents write `[AI-D]`. Without a prefix the type chosen in the composer applies (default: design).
 
+**Choosing a type, adding your own.** The composer shows one chip with the current type. Click it (or Tab to it) and type: the menu filters by code, name or alias; ↑/↓ and Enter pick. If nothing matches, Enter creates a new type with that word, e.g. `perf` or `seo`. Once a custom type is in use, it works as a prefix too (`perf: …`, `perf!: …`) and appears in the menu, the export (`perf:`) and the CLI (`--type perf`).
+
 ### Why prefixes?
 
 A prefix costs one letter and tells everyone what kind of work a comment asks for – before anyone reads the whole text.
@@ -50,7 +52,7 @@ A prefix costs one letter and tells everyone what kind of work a comment asks fo
 - **Agents act on it.** An agent reading the list can sort and route without guessing intent: answer questions, prepare options for decisions, fix bugs, leave `M:` alone.
 - **Triage at a glance.** Pins are coloured by type, and the Markdown export shows type and prefix per row. "12 open, 3 of them content" tells you who has to act.
 - **One vocabulary everywhere.** The same prefixes work in pinpoint, in Figma comments and in commit or chat messages. Rounds from different sources can be compared and counted the same way.
-- **Fast.** Typing `C:` is quicker than picking from a menu; the type chips in the composer switch automatically as you type.
+- **Fast.** Typing `C:` is quicker than picking from a menu; the type chip in the composer switches automatically as you type.
 
 ### Blockers
 
@@ -70,9 +72,11 @@ A `!` before the colon (`D!:`, `C!:`, `[AI-L!]`) marks a **blocker**: this must 
 
 ### Panel and statuses
 
-The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies, a status, **Show** and **✓ Resolve**. The element under the thread's heading (e.g. *Button "Notify me"*) is a link: a click scrolls to the element and selects the thread, even on another page; Cmd/Ctrl-click or "Copy link" gives you its deep link.
+The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies, a status and **✓ Resolve** at the end of the thread; delete hides behind the trash icon and asks once more. The element under the thread's heading (e.g. *Button "Notify me"*) is a link: a click scrolls to the element and selects the thread, even on another page; Cmd/Ctrl-click or "Copy link" gives you its deep link.
 
-**From comment to page.** A thread written on another page shows its route as a link and **Open page** instead of **Show**: pinpoint loads that page with the query string it had when the comment was written (platform, filters, open tab …), waits for the element to render, scrolls to it and selects the thread. With "This page only" on, the list ends with "+ N on other pages" – one click shows them. Every comment also has a deep link, `?pinpoint=<number>`, which opens the page with that thread selected; the Markdown export adds it to each comment as **Page**.
+**Keeping the page visible.** ⇤/⇥ docks the panel left or right, and its inner edge can be dragged to change the width (both are remembered). When you select a thread whose element sits under the panel, the panel moves to the other side for that view. **Compact** shows one line per thread – number, type, element, start of the text – and expands only the selected one.
+
+**From comment to page.** A thread written on another page shows its route as a link ("Open page"): pinpoint loads that page with the query string it had when the comment was written (platform, filters, open tab …), waits for the element to render, scrolls to it and selects the thread. With "This page only" on, the list ends with "+ N on other pages" – one click shows them. Every comment also has a deep link, `?pinpoint=<number>`, which opens the page with that thread selected; the Markdown export adds it to each comment as **Page**.
 
 Statuses: `open` → `question` / `in_progress` → `implemented` → `resolved`. A person's reply to a `question` reopens it.
 

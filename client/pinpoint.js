@@ -1,12 +1,13 @@
 // pinpoint · browser overlay (Web Component, Shadow DOM, no framework).
 // Loaded by the pinpoint server, the Vite plugin or a <script type="module" src="/__pinpoint/client.js"> tag.
 // Optional page context for exports: <html data-pinpoint-context="theme=dark,platform=ios">.
-import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode } from '/__pinpoint/schema.js';
+import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode, customType, isCustomType } from '/__pinpoint/schema.js';
 
 const API = '/__pinpoint/api/comments';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
+const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact }
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
 const UI = {
@@ -14,7 +15,8 @@ const UI = {
     comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Esc to leave',
     placeholder: 'What should change? Prefix optional: D: … · C!: … · ?: …', screen: 'Whole screen, no element',
     save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: '✓ Resolve', reopen: 'Reopen',
-    show: 'Show', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
+    show: 'Go to element', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?',
+    typeSearch: 'type to search or add', newType: (w) => `+ New type “${w}”`, compact: 'Compact', dock: 'Move panel to the other side', resize: 'Drag to resize', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
     filterHere: 'This page only', none: 'No comments.', notFound: 'element not found', ai: 'AI', you: 'Designer',
     offline: 'pinpoint server not reachable – comments are not saved.', blocker: 'Blocker', close: 'Close',
     pick: 'Pick a type', screenLabel: 'Screen',
@@ -23,7 +25,8 @@ const UI = {
     comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Esc beendet',
     placeholder: 'Was soll sich ändern? Präfix optional: D: … · C!: … · ?: …', screen: 'Ganzer Screen, kein Element',
     save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: '✓ Erledigt', reopen: 'Wieder öffnen',
-    show: 'Zeigen', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
+    show: 'Zum Element', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?',
+    typeSearch: 'tippen zum Suchen oder Anlegen', newType: (w) => `+ Neuer Typ „${w}“`, compact: 'Kompakt', dock: 'Panel auf die andere Seite', resize: 'Ziehen für andere Breite', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
     filterHere: 'Nur diese Seite', none: 'Keine Kommentare.', notFound: 'Element nicht gefunden', ai: 'KI', you: 'Designer',
     offline: 'pinpoint-Server nicht erreichbar – Kommentare werden nicht gespeichert.', blocker: 'Blocker', close: 'Schließen',
     pick: 'Typ wählen', screenLabel: 'Screen',
@@ -34,6 +37,16 @@ const TYPE_COLOR = {
   design: '#2563eb', content: '#7c3aed', logic: '#0d9488', decision: '#d97706', question: '#64748b',
   bug: '#dc2626', a11y: '#059669', idea: '#ca8a04', manual: '#475569',
 };
+const CUSTOM_COLORS = ['#be185d', '#4f46e5', '#0891b2', '#65a30d', '#c2410c', '#9333ea', '#0369a1', '#a16207'];
+/** Built-in types have fixed colours; a custom type always gets the same colour from its name. */
+function typeColor(type) {
+  if (TYPE_COLOR[type]) return TYPE_COLOR[type];
+  if (!type) return '#334155';
+  let h = 0;
+  for (const ch of type) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return CUSTOM_COLORS[h % CUSTOM_COLORS.length];
+}
+const TRASH = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4h10M6.5 4V2.5h3V4M4.5 4l.6 9.5h5.8l.6-9.5M7 6.5v5M9 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const ROLE = {
   en: { button: 'Button', a: 'Link', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', h4: 'Heading 4', input: 'Input', textarea: 'Text area', select: 'Select', nav: 'Navigation', header: 'Header', footer: 'Footer', aside: 'Sidebar', section: 'Section', article: 'Card / article', table: 'Table', tr: 'Table row', th: 'Column header', td: 'Table cell', svg: 'Graphic', img: 'Image', p: 'Paragraph', li: 'List item', ul: 'List', ol: 'Numbered list', dl: 'Key figures', form: 'Form', fieldset: 'Field group', label: 'Label', dialog: 'Dialog', main: 'Main area' },
@@ -82,6 +95,18 @@ class PinpointOverlay extends HTMLElement {
     this.offline = false;
     this.pendingDelete = null;
     this.raf = 0;
+    this.newTypes = []; // custom types created in the composer, not yet saved with a comment
+    this.typeMenu = null; // { q, i } while the type chip is being edited
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch {}
+    this.dockPref = prefs.dock === 'left' ? 'left' : 'right'; // chosen with the dock button
+    this.dock = this.dockPref; // current side; may flip to keep a selected element visible
+    this.width = Math.max(280, Math.min(Number(prefs.width) || 400, 720));
+    this.compact = !!prefs.compact;
+  }
+
+  savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact })); } catch {}
   }
 
   connectedCallback() {
@@ -103,9 +128,15 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('change', (e) => this.onChange(e));
     this.root.addEventListener('scroll', () => this.schedule(), true); // panel list (scroll does not leave the shadow root)
     this.root.addEventListener('keydown', (e) => {
+      if (e.target.matches?.('.chip') && this.onChipKey(e)) return;
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.closest('.composer') ? this.save() : this.onAction({ target: e.target.closest('.card')?.querySelector('[data-a="reply"]') }); }
+      else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.card.mini')) { e.preventDefault(); this.onAction({ target: e.target }); }
       if (e.key === 'Escape') { e.stopPropagation(); this.closeComposer(); }
     });
+    this.root.addEventListener('focusin', (e) => { if (e.target.matches('.chip')) this.openTypeMenu(); });
+    this.root.addEventListener('focusout', (e) => { if (e.target.matches('.chip')) this.closeTypeMenu(); });
+    this.root.addEventListener('mousedown', (e) => { if (e.target.closest('.menu')) e.preventDefault(); }); // keep focus in the chip
+    this.root.addEventListener('pointerdown', (e) => { if (e.target.closest('.grip')) this.startResize(e); });
     addEventListener('keydown', (e) => this.onKey(e), true);
     addEventListener('mousemove', (e) => this.onMove(e), true);
     addEventListener('click', (e) => this.onPick(e), true);
@@ -252,6 +283,7 @@ class PinpointOverlay extends HTMLElement {
 
   // ---------- comment mode ----------
   onKey(e) {
+    if (e.key === 'Escape' && this.typeMenu) return; // the type menu closes first (handled in the shadow root)
     if (e.altKey && (e.code === 'KeyC')) { e.preventDefault(); this.setMode(!this.mode); }
     else if (e.key === 'Escape' && (this.mode || this.compose)) { this.closeComposer(); this.setMode(false); }
   }
@@ -293,14 +325,13 @@ class PinpointOverlay extends HTMLElement {
     const c = this.$('.composer');
     c.innerHTML = `
       <div class="who">${esc(this.compose.target.role)} · ${esc(this.compose.target.label)}</div>
-      <div class="types" role="radiogroup" aria-label="${esc(this.t.pick)}">${Object.keys(TYPES).map((k) =>
-        `<button type="button" data-a="type" data-v="${k}" style="--c:${TYPE_COLOR[k]}" title="${esc(label(k, this.lang))}">${esc(typeCode(k))} ${esc(label(k, this.lang))}</button>`).join('')}</div>
+      <div class="typepick"><input class="chip" role="combobox" aria-label="${esc(this.t.pick)}" aria-expanded="false" aria-controls="pp-types" autocomplete="off" spellcheck="false"><ul class="menu" id="pp-types" role="listbox" hidden></ul></div>
       <textarea rows="4" placeholder="${esc(this.t.placeholder)}"></textarea>
       <label class="row"><input type="checkbox" data-f="blocker"> ${esc(this.t.blocker)}</label>
       <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label>
       <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>`;
     c.hidden = false;
-    const pos = this.besideRect(el.getBoundingClientRect(), c.offsetWidth || 340, c.offsetHeight || 330, x, y);
+    const pos = this.besideRect(el.getBoundingClientRect(), c.offsetWidth || 340, c.offsetHeight || 240, x, y);
     c.style.left = `${pos.left}px`;
     c.style.top = `${pos.top}px`;
     this.setType('design');
@@ -311,10 +342,13 @@ class PinpointOverlay extends HTMLElement {
   /** Place a box of w×h next to rect r (right, left, below, above) so the element stays visible; else near the click. */
   besideRect(r, w, h, x, y) {
     const gap = 72, m = 8;
+    // The open panel is off limits, so the composer never covers the thread list.
+    const lo = this.panelOpen && this.dock === 'left' ? this.panelWidth() : 0;
+    const hi = this.panelOpen && this.dock === 'right' ? innerWidth - this.panelWidth() : innerWidth;
     const clampTop = (t) => Math.min(Math.max(m, t), innerHeight - h - m);
-    const clampLeft = (l) => Math.min(Math.max(m, l), innerWidth - w - m);
-    if (r.right + gap + w + m <= innerWidth) return { left: r.right + gap, top: clampTop(r.top - 40) };
-    if (r.left - gap - w - m >= 0) return { left: r.left - gap - w, top: clampTop(r.top - 40) };
+    const clampLeft = (l) => Math.min(Math.max(lo + m, l), hi - w - m);
+    if (r.right + gap + w + m <= hi) return { left: r.right + gap, top: clampTop(r.top - 40) };
+    if (r.left - gap - w - m >= lo) return { left: r.left - gap - w, top: clampTop(r.top - 40) };
     if (r.bottom + gap + h + m <= innerHeight) return { left: clampLeft(r.left), top: r.bottom + gap };
     if (r.top - gap - h - m >= 0) return { left: clampLeft(r.left), top: r.top - gap - h };
     return { left: clampLeft(x + 12), top: clampTop(y + 12) };
@@ -323,12 +357,105 @@ class PinpointOverlay extends HTMLElement {
   setType(type) {
     if (!this.compose) return;
     this.compose.type = type;
-    for (const b of this.root.querySelectorAll('.composer [data-a="type"]')) b.setAttribute('aria-checked', String(b.dataset.v === type));
+    const chip = this.$('.composer .chip');
+    if (chip) {
+      chip.style.setProperty('--c', typeColor(type));
+      if (!this.typeMenu) chip.value = this.typeName(type);
+      chip.size = Math.max(6, chip.value.length + 2);
+    }
     this.renderLinks();
+  }
+
+  typeName(type) { return isCustomType(type) ? type : `${typeCode(type)} ${label(type, this.lang)}`; }
+
+  /** Custom types: the ones in the store, plus any created in the composer but not saved yet. */
+  customTypes() {
+    return [...new Set([...this.comments.map((c) => c.type).filter(isCustomType), ...this.newTypes])];
+  }
+
+  /** Menu entries for a query: built-in types (by code, name, alias, label in any language), custom types, then "+ New". */
+  typeOptions(q) {
+    const ql = q.trim().toLowerCase();
+    const all = [
+      ...Object.keys(TYPES).map((k) => ({ v: k, words: [k, ...TYPES[k], label(k, 'en'), label(k, 'de')] })),
+      ...this.customTypes().map((k) => ({ v: k, words: [k] })),
+    ];
+    const opts = ql ? all.filter((o) => o.words.some((w) => w.toLowerCase().startsWith(ql))) : all;
+    const word = customType(q);
+    if (word && !all.some((o) => o.words.some((w) => w.toLowerCase() === word))) opts.push({ v: word, isNew: true });
+    return opts;
+  }
+
+  openTypeMenu() {
+    if (!this.compose) return;
+    const chip = this.$('.composer .chip');
+    this.typeMenu = { q: '', i: 0 };
+    chip.placeholder = `${this.typeName(this.compose.type)} – ${this.t.typeSearch}`;
+    chip.value = '';
+    chip.size = Math.max(6, chip.placeholder.length);
+    this.renderTypeMenu();
+  }
+
+  closeTypeMenu() {
+    this.typeMenu = null;
+    const menu = this.$('.composer .menu');
+    if (menu) menu.hidden = true;
+    this.$('.composer .chip')?.setAttribute('aria-expanded', 'false');
+    if (this.compose) this.setType(this.compose.type);
+  }
+
+  renderTypeMenu() {
+    const menu = this.$('.composer .menu');
+    if (!menu || !this.typeMenu) return;
+    const opts = this.typeOptions(this.typeMenu.q);
+    this.typeMenu.i = Math.min(this.typeMenu.i, Math.max(0, opts.length - 1));
+    menu.innerHTML = opts.map((o, i) => `<li role="option" id="pp-t-${i}" data-a="pick" data-v="${esc(o.v)}"${o.isNew ? ' data-new="1"' : ''} aria-selected="${i === this.typeMenu.i}" style="--c:${typeColor(o.v)}">${o.isNew
+      ? `<span class="new">${esc(this.t.newType(o.v))}</span>`
+      : `<b>${esc(typeCode(o.v))}</b> ${esc(isCustomType(o.v) ? '' : label(o.v, this.lang))}`}</li>`).join('');
+    menu.hidden = !opts.length;
+    const chip = this.$('.composer .chip');
+    chip.setAttribute('aria-expanded', String(!!opts.length));
+    chip.setAttribute('aria-activedescendant', opts.length ? `pp-t-${this.typeMenu.i}` : '');
+    menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  pickType(v, isNew) {
+    if (isNew && !this.newTypes.includes(v)) this.newTypes.push(v);
+    this.typeMenu = null;
+    this.setType(v);
+    this.$('.composer textarea').focus(); // blur closes the menu
+  }
+
+  /** Keys in the type chip; true when handled. */
+  onChipKey(e) {
+    if (!this.typeMenu) return false;
+    const opts = this.typeOptions(this.typeMenu.q);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = opts.length || 1;
+      this.typeMenu.i = (this.typeMenu.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      this.renderTypeMenu();
+      return true;
+    }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.metaKey && !e.ctrlKey && opts[this.typeMenu.i]) {
+      e.preventDefault();
+      const o = opts[this.typeMenu.i];
+      this.pickType(o.v, o.isNew);
+      return true;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.$('.composer textarea').focus();
+      return true;
+    }
+    return false;
   }
 
   closeComposer() {
     this.compose = null;
+    this.typeMenu = null;
+    this.newTypes = [];
     this.$('.composer').hidden = true;
     this.highlight(null);
     this.renderLinks();
@@ -346,8 +473,12 @@ class PinpointOverlay extends HTMLElement {
 
   // ---------- UI events ----------
   onInput(e) {
+    if (e.target.matches('.composer .chip') && this.typeMenu) {
+      this.typeMenu = { q: e.target.value, i: 0 };
+      this.renderTypeMenu();
+    }
     if (e.target.matches('.composer textarea') && this.compose) {
-      const p = parsePrefix(e.target.value);
+      const p = parsePrefix(e.target.value, this.customTypes());
       if (p.type) { this.setType(p.type); this.compose.blocker = p.blocker; this.$('.composer [data-f="blocker"]').checked = p.blocker; }
     }
   }
@@ -358,6 +489,7 @@ class PinpointOverlay extends HTMLElement {
     if (f === 'screen' && this.compose) { this.compose.screen = e.target.checked; this.renderLinks(); }
     if (f === 'filter') { this.filter = e.target.value; this.renderAll(); }
     if (f === 'here') { this.hereOnly = e.target.checked; this.renderAll(); }
+    if (f === 'compact') { this.compact = e.target.checked; this.savePrefs(); this.renderAll(); }
     if (f === 'status') this.call('PATCH', `${API}/${e.target.closest('[data-id]').dataset.id}`, { status: e.target.value });
   }
 
@@ -378,12 +510,18 @@ class PinpointOverlay extends HTMLElement {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
     }
-    if (a === 'type') this.setType(btn.dataset.v);
+    if (a === 'pick') this.pickType(btn.dataset.v, !!btn.dataset.new);
     else if (a === 'cancel') this.closeComposer();
     else if (a === 'save') this.save();
     else if (a === 'close') this.togglePanel(false);
     else if (a === 'mode') this.setMode(!this.mode);
-    else if (a === 'pin') { this.selected = id; this.togglePanel(true); }
+    else if (a === 'pin') { this.selected = id; this.togglePanel(true); this.keepVisible(this.comments.find((x) => x.id === id)); }
+    else if (a === 'select') {
+      const c = this.comments.find((x) => x.id === id);
+      if (c?.target?.route === currentRoute()) this.show(id);
+      else { this.selected = id; this.renderAll(); }
+    }
+    else if (a === 'dock') { this.dock = this.dockPref = this.dock === 'right' ? 'left' : 'right'; this.savePrefs(); this.renderAll(); }
     else if (a === 'resolve') this.call('PATCH', `${API}/${id}`, { status: 'resolved' });
     else if (a === 'reopen') this.call('PATCH', `${API}/${id}`, { status: 'open' });
     else if (a === 'show') this.show(id);
@@ -392,8 +530,13 @@ class PinpointOverlay extends HTMLElement {
       const ta = btn.closest('.card').querySelector('textarea');
       if (ta.value.trim()) await this.call('POST', `${API}/${id}/replies`, { text: ta.value, origin: 'human' });
     } else if (a === 'delete') {
+      clearTimeout(this.deleteTimer);
       if (this.pendingDelete === id) { this.pendingDelete = null; this.call('DELETE', `${API}/${id}`); }
-      else { this.pendingDelete = id; btn.textContent = this.t.delConfirm; }
+      else {
+        this.pendingDelete = id;
+        this.renderPanel();
+        this.deleteTimer = setTimeout(() => { this.pendingDelete = null; this.renderPanel(); }, 4000);
+      }
     }
   }
 
@@ -415,7 +558,40 @@ class PinpointOverlay extends HTMLElement {
     const el = this.resolve(c.target);
     if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     else if (c.target?.position) scrollTo({ top: c.target.position.yDoc - innerHeight / 2, behavior: 'smooth' });
-    setTimeout(() => { this.highlight(el); this.renderAll(); }, 350);
+    setTimeout(() => { this.keepVisible(c, true); this.highlight(el); this.renderAll(); }, 350);
+  }
+
+  panelWidth() { return Math.min(this.width, innerWidth); }
+
+  /** If the open panel covers the comment's element (or pin) and the other side is free, move the panel there. */
+  keepVisible(c, quiet) {
+    if (!this.panelOpen || !c?.target || c.target.route !== currentRoute()) return;
+    const el = this.resolve(c.target);
+    let r = el && this.contentRect(el);
+    if (!r && c.target.position) { const x = c.target.position.xPct / 100 * innerWidth; r = { left: x - 16, right: x + 16 }; }
+    if (!r) return;
+    const w = this.panelWidth();
+    const overlap = (lo, hi) => Math.max(0, Math.min(r.right, hi) - Math.max(r.left, lo));
+    const here = this.dock === 'right' ? overlap(innerWidth - w, innerWidth) : overlap(0, w);
+    const there = this.dock === 'right' ? overlap(0, w) : overlap(innerWidth - w, innerWidth);
+    if (here > Math.min(40, (r.right - r.left) / 2) && there === 0) {
+      this.dock = this.dock === 'right' ? 'left' : 'right'; // for this view only; the dock button sets the default
+      if (!quiet) this.renderAll();
+    }
+  }
+
+  startResize(e) {
+    e.preventDefault();
+    const move = (ev) => {
+      const w = this.dock === 'right' ? innerWidth - ev.clientX : ev.clientX;
+      this.width = Math.round(Math.max(280, Math.min(w, 720, innerWidth - 120)));
+      const p = this.$('.panel');
+      p.style.width = `${this.width}px`;
+      this.renderLinks();
+    };
+    const up = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); this.savePrefs(); };
+    addEventListener('pointermove', move, true);
+    addEventListener('pointerup', up, true);
   }
 
   /** After a page load: finish a jump from the panel, or open a deep link (?pinpoint=12). */
@@ -502,7 +678,7 @@ class PinpointOverlay extends HTMLElement {
       else if (c.target.position) { x = c.target.position.xPct / 100 * innerWidth; y = c.target.position.yDoc - scrollY; }
       else continue;
       if (y < -30 || y > innerHeight + 30) continue;
-      pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${TYPE_COLOR[c.type] || '#334155'}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
+      pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${typeColor(c.type)}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
     }
     this.$('.pins').innerHTML = pins.join('');
     this.renderLinks();
@@ -515,7 +691,7 @@ class PinpointOverlay extends HTMLElement {
     const out = [];
     const box = (r, color) => out.push(`<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="5" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5 4"/>`);
     if (this.compose && !this.compose.screen && this.compose.el?.isConnected) {
-      const color = TYPE_COLOR[this.compose.type] || '#2563eb';
+      const color = typeColor(this.compose.type || 'design');
       const from = this.$('.composer').getBoundingClientRect();
       const to = this.contentRect(this.compose.el);
       const d = connector(from, to);
@@ -525,7 +701,7 @@ class PinpointOverlay extends HTMLElement {
       const card = this.root.querySelector('.card.sel');
       const list = this.$('.list');
       if (c && card && list && c.target?.route === currentRoute()) {
-        const color = TYPE_COLOR[c.type] || '#334155';
+        const color = typeColor(c.type);
         const cr = card.getBoundingClientRect(), lr = list.getBoundingClientRect();
         const top = Math.max(cr.top, lr.top), bottom = Math.min(cr.bottom, lr.bottom);
         const el = this.resolve(c.target);
@@ -533,7 +709,8 @@ class PinpointOverlay extends HTMLElement {
         const target = er && er.bottom > 0 && er.top < innerHeight ? er : this.root.querySelector('.pin.sel')?.getBoundingClientRect();
         if (bottom - top > 24 && target) {
           if (er && target === er) box(er, color);
-          const from = { left: cr.left, right: cr.left, top, bottom, width: 0, height: bottom - top };
+          const x = this.dock === 'right' ? cr.left : cr.right; // the card's edge facing the page
+          const from = { left: x, right: x, top, bottom, width: 0, height: bottom - top };
           const d = connector(from, target);
           if (d) out.push(link(d, color));
         }
@@ -547,35 +724,43 @@ class PinpointOverlay extends HTMLElement {
     p.hidden = !this.panelOpen;
     this.$('.fab').hidden = this.panelOpen; // the panel has its own close button
     if (!this.panelOpen) return;
+    p.classList.toggle('left', this.dock === 'left');
+    p.style.width = `${this.width}px`;
     const t = this.t;
     const route = currentRoute();
     const list = this.visible().filter((c) => !this.hereOnly || c.target?.route === route);
     const elsewhere = this.hereOnly ? this.visible().length - list.length : 0;
+    const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`).trim();
+    const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
+    const mini = (c) => `<article class="card mini" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}">
+        <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}</article>`;
     const card = (c) => {
+      if (this.compact && c.id !== this.selected) return mini(c);
       const lost = c.target?.kind === 'element' && c.target.route === route && !this.resolve(c.target);
       const other = !!c.target?.route && c.target.route !== route;
       const href = commentHref(c);
-      return `<article class="card${c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${TYPE_COLOR[c.type] || '#334155'}">
-        <header><span class="badge">#${c.number} ${esc(typeCode(c.type))}${c.blocker ? '!' : ''} ${esc(label(c.type, this.lang))}</span>
+      const confirm = this.pendingDelete === c.id;
+      return `<article class="card${c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
+        <header><span class="badge">${esc(badge(c))}${isCustomType(c.type) ? '' : ` ${esc(label(c.type, this.lang))}`}</span>
           ${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
-          <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select></header>
-        <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`)}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(c.target.pageTitle || pageHref(c.target))}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
+          <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
+          <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : TRASH}</button></header>
+        <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
         <p class="text">${esc(c.text)}</p>
         ${c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}</b> ${esc(r.text)}</div>`).join('')}
+        <div class="settle">${c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div>
         <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
-        <div class="actions">
-          <button type="button" data-a="show">${esc(c.target?.route && c.target.route !== route ? t.open : t.show)}</button>
-          <button type="button" data-a="reply">${esc(t.reply)}</button>
-          ${c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="primary" data-a="resolve">${esc(t.resolve)}</button>`}
-          <button type="button" class="ghost" data-a="delete">${esc(t.del)}</button>
-        </div></article>`;
+        <div class="actions"><button type="button" data-a="reply">${esc(t.reply)}</button></div></article>`;
     };
-    p.innerHTML = `<div class="head"><strong>${esc(t.comments)}</strong>
+    p.innerHTML = `<div class="grip" title="${esc(t.resize)}"></div>
+      <div class="head"><strong>${esc(t.comments)}</strong>
         <select data-f="filter"><option value="open"${this.filter === 'open' ? ' selected' : ''}>${esc(t.filterOpen)}</option><option value="all"${this.filter === 'all' ? ' selected' : ''}>${esc(t.filterAll)}</option><option value="resolved"${this.filter === 'resolved' ? ' selected' : ''}>${esc(t.filterResolved)}</option></select>
         <button type="button" data-a="mode" class="${this.mode ? 'primary' : ''}">+ ${esc(t.comment)}</button>
-        <button type="button" data-a="close" aria-label="${esc(t.close)}">✕</button></div>
-      <label class="row here"><input type="checkbox" data-f="here"${this.hereOnly ? ' checked' : ''}> ${esc(t.filterHere)}</label>
-      <div class="list">${list.length ? list.map(card).join('') : `<p class="empty">${esc(t.none)}</p>`}${elsewhere ? `<button type="button" class="more" data-a="others">${esc(t.others(elsewhere))}</button>` : ''}</div>`;
+        <button type="button" class="icon" data-a="dock" title="${esc(t.dock)}" aria-label="${esc(t.dock)}">${this.dock === 'right' ? '⇤' : '⇥'}</button>
+        <button type="button" class="icon" data-a="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">✕</button></div>
+      <div class="opts"><label class="row"><input type="checkbox" data-f="here"${this.hereOnly ? ' checked' : ''}> ${esc(t.filterHere)}</label>
+        <label class="row"><input type="checkbox" data-f="compact"${this.compact ? ' checked' : ''}> ${esc(t.compact)}</label></div>
+      <div class="list${this.compact ? ' compact' : ''}">${list.length ? list.map(card).join('') : `<p class="empty">${esc(t.none)}</p>`}${elsewhere ? `<button type="button" class="more" data-a="others">${esc(t.others(elsewhere))}</button>` : ''}</div>`;
     p.querySelector('.card.sel')?.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -615,7 +800,6 @@ const STYLES = `
 button, select { cursor: pointer; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 6px; padding: 4px 8px; }
 button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
-button.ghost { border-color: transparent; color: #b91c1c; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
 .links { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .hl { position: fixed; border: 2px solid #2563eb; background: rgba(37,99,235,.08); border-radius: 4px; pointer-events: none; }
@@ -628,21 +812,49 @@ button.ghost { border-color: transparent; color: #b91c1c; }
 .banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 2147483002; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
 .composer { position: fixed; z-index: 2147483002; width: 340px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; gap: 8px; }
 .who { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.types { display: flex; flex-wrap: wrap; gap: 4px; }
-.types button { font-size: 12px; padding: 2px 6px; border-color: var(--c); color: var(--c); }
-.types button[aria-checked="true"] { background: var(--c); color: #fff; }
+.typepick { position: relative; justify-self: start; }
+.chip { border: 1px solid var(--c); background: var(--c); color: #fff; border-radius: 12px; padding: 2px 10px; font-size: 12px; font-weight: 600; cursor: pointer; max-width: 300px; }
+.chip::placeholder { color: rgba(255,255,255,.85); font-weight: 400; }
+.chip:focus { background: #fff; color: #0f172a; cursor: text; outline: 2px solid var(--c); outline-offset: 0; }
+.chip:focus::placeholder { color: #64748b; }
+.menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 1; min-width: 200px; max-height: 240px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.menu li { padding: 4px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.menu li b { color: var(--c); min-width: 1.6em; }
+.menu li[aria-selected="true"], .menu li:hover { background: #f1f5f9; }
+.menu .new { color: var(--c); font-weight: 600; }
 textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; resize: vertical; color: #0f172a; background: #fff; }
 .row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 2147483001; background: #f8fafc; border-left: 1px solid #cbd5e1; box-shadow: -4px 0 20px rgba(0,0,0,.15); display: flex; flex-direction: column; }
+.panel { position: fixed; top: 0; right: 0; bottom: 0; max-width: 100vw; z-index: 2147483001; background: #f8fafc; border-left: 1px solid #cbd5e1; box-shadow: -4px 0 20px rgba(0,0,0,.15); display: flex; flex-direction: column; }
+.panel.left { right: auto; left: 0; border-left: none; border-right: 1px solid #cbd5e1; box-shadow: 4px 0 20px rgba(0,0,0,.15); }
+.grip { position: absolute; top: 0; bottom: 0; left: -3px; width: 7px; cursor: ew-resize; z-index: 1; }
+.panel.left .grip { left: auto; right: -3px; }
+.grip:hover { background: rgba(37,99,235,.25); }
 .head { display: flex; gap: 6px; align-items: center; padding: 10px; border-bottom: 1px solid #e2e8f0; }
 .head strong { flex: 1; }
-.here { padding: 6px 10px; }
-.list { overflow: auto; padding: 0 10px 80px; display: grid; gap: 8px; align-content: start; }
-.card { background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--c); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+button.icon { padding: 3px 7px; line-height: 1; }
+.opts { display: flex; gap: 14px; padding: 6px 10px; }
+.list { overflow: auto; padding: 0 10px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.card { min-width: 0; background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--c); border-radius: 8px; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .card.sel { box-shadow: 0 0 0 2px #0f172a; }
-.card header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.card header select { margin-left: auto; font-size: 12px; }
+.card header { display: flex; gap: 6px; align-items: center; }
+.card header .badge { white-space: nowrap; }
+.card header .tag { flex: none; }
+.card header select { margin-left: auto; font-size: 12px; min-width: 0; max-width: 50%; }
+.card header .del { flex: none; }
+.card .del { border-color: transparent; background: none; color: #94a3b8; padding: 3px 4px; }
+.card .del:hover { color: #b91c1c; }
+.card .del.confirm { color: #fff; background: #b91c1c; font-size: 12px; padding: 2px 6px; }
+.settle { display: flex; justify-content: flex-end; }
+button.ok { border-color: #16a34a; color: #15803d; font-weight: 600; }
+button.ok:hover { background: #16a34a; color: #fff; }
+.card.mini { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.card.mini:hover { background: #f1f5f9; }
+.card.mini:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.mini .what { font-size: 12px; color: #475569; flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.mini .snip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mini .n { font-size: 11px; color: #64748b; background: #e2e8f0; border-radius: 8px; padding: 0 6px; }
+.list.compact { gap: 4px; }
 .badge { font-weight: 700; color: var(--c); }
 .tag { font-size: 11px; background: #e2e8f0; border-radius: 4px; padding: 1px 5px; }
 .tag.red { background: #fee2e2; color: #b91c1c; }
