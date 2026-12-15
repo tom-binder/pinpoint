@@ -49,6 +49,15 @@ function pageHref(target) {
   try { if (target.url) { const u = new URL(target.url, location.href); return u.pathname + u.search + u.hash; } } catch {}
   return target.route || null;
 }
+/** Deep link to a comment: its page (as written) with ?pinpoint=<number>; opens the page, waits for the element, selects the thread. */
+function commentHref(c) {
+  const href = pageHref(c.target) || currentRoute();
+  try {
+    const u = new URL(href, location.href);
+    u.searchParams.set(LINK_PARAM, String(c.number));
+    return u.pathname + u.search + u.hash;
+  } catch { return href; }
+}
 const textOf = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
 
 function pageContext() {
@@ -364,6 +373,11 @@ class PinpointOverlay extends HTMLElement {
     if (!btn) return;
     const id = btn.closest('[data-id]')?.dataset.id;
     const a = btn.dataset.a;
+    if (btn.tagName === 'A') {
+      // Element links are real links (copy, open in new tab); a plain click jumps in place.
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+    }
     if (a === 'type') this.setType(btn.dataset.v);
     else if (a === 'cancel') this.closeComposer();
     else if (a === 'save') this.save();
@@ -539,11 +553,13 @@ class PinpointOverlay extends HTMLElement {
     const elsewhere = this.hereOnly ? this.visible().length - list.length : 0;
     const card = (c) => {
       const lost = c.target?.kind === 'element' && c.target.route === route && !this.resolve(c.target);
+      const other = !!c.target?.route && c.target.route !== route;
+      const href = commentHref(c);
       return `<article class="card${c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${TYPE_COLOR[c.type] || '#334155'}">
         <header><span class="badge">#${c.number} ${esc(typeCode(c.type))}${c.blocker ? '!' : ''} ${esc(label(c.type, this.lang))}</span>
           ${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
           <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select></header>
-        <div class="where">${esc(c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`)}${c.target?.route && c.target.route !== route ? ` · <button type="button" class="goto" data-a="show" title="${esc(c.target.pageTitle || pageHref(c.target))}">↗ <code>${esc(c.target.route)}</code></button>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
+        <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`)}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(c.target.pageTitle || pageHref(c.target))}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
         <p class="text">${esc(c.text)}</p>
         ${c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}</b> ${esc(r.text)}</div>`).join('')}
         <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
@@ -633,7 +649,7 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 
 .where { font-size: 12px; color: #475569; }
 .more { display: block; width: 100%; margin-top: 4px; color: #2563eb; background: none; border: 1px dashed #cbd5e1; }
 .goto { all: unset; cursor: pointer; color: #2563eb; border-radius: 4px; }
-.goto:hover code, .goto:focus-visible code { text-decoration: underline; }
+.goto:hover, .goto:focus-visible { text-decoration: underline; }
 .goto:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 .text { margin: 0; white-space: pre-wrap; }
 .reply { font-size: 13px; background: #f1f5f9; border-radius: 6px; padding: 4px 6px; white-space: pre-wrap; }

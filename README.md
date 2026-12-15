@@ -70,7 +70,7 @@ A `!` before the colon (`D!:`, `C!:`, `[AI-L!]`) marks a **blocker**: this must 
 
 ### Panel and statuses
 
-The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies, a status, **Show** and **✓ Resolve**.
+The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies, a status, **Show** and **✓ Resolve**. The element under the thread's heading (e.g. *Button "Notify me"*) is a link: a click scrolls to the element and selects the thread, even on another page; Cmd/Ctrl-click or "Copy link" gives you its deep link.
 
 **From comment to page.** A thread written on another page shows its route as a link and **Open page** instead of **Show**: pinpoint loads that page with the query string it had when the comment was written (platform, filters, open tab …), waits for the element to render, scrolls to it and selects the thread. With "This page only" on, the list ends with "+ N on other pages" – one click shows them. Every comment also has a deep link, `?pinpoint=<number>`, which opens the page with that thread selected; the Markdown export adds it to each comment as **Page**.
 

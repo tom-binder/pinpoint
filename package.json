@@ -1,6 +1,6 @@
 {
   "name": "pinpoint",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Comment on coded designs right in the browser – pins on elements, one JSON/Markdown store for designers, devs and AI agents.",
   "type": "module",

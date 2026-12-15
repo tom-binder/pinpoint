@@ -70,7 +70,7 @@ Ein `!` vor dem Doppelpunkt (`D!:`, `C!:`, `[AI-L!]`) markiert einen **Blocker**
 
 ### Panel und Status
 
-Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nur für die aktuelle Seite. Eine Linie verbindet den ausgewählten Thread mit seinem Element und den Editor mit dem angeklickten Element. Jeder Thread hat Antworten, einen Status, **Zeigen** und **✓ Erledigt**.
+Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nur für die aktuelle Seite. Eine Linie verbindet den ausgewählten Thread mit seinem Element und den Editor mit dem angeklickten Element. Jeder Thread hat Antworten, einen Status, **Zeigen** und **✓ Erledigt**. Das Element unter der Thread-Überschrift (z. B. *Button „Notify me“*) ist ein Link: Ein Klick scrollt zum Element und wählt den Thread aus, auch auf einer anderen Seite; Cmd/Strg-Klick oder „Link kopieren“ liefert den Direktlink.
 
 **Vom Kommentar zur Seite.** Ein Thread von einer anderen Seite zeigt deren Route als Link und **Seite öffnen** statt **Zeigen**: pinpoint lädt die Seite mit dem Query-String, den sie beim Kommentieren hatte (Plattform, Filter, offener Tab …), wartet, bis das Element gerendert ist, scrollt hin und wählt den Thread aus. Ist „Nur diese Seite“ aktiv, endet die Liste mit „+ N auf anderen Seiten“ – ein Klick zeigt sie. Jeder Kommentar hat außerdem einen Direktlink, `?pinpoint=<Nummer>`, der die Seite mit ausgewähltem Thread öffnet; der Markdown-Export führt ihn bei jedem Kommentar als **Seite**.
 
