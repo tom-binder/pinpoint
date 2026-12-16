@@ -1,5 +1,6 @@
 node_modules/
 *.tmp-*
+*.agent.json
 .DS_Store
 
 # local feedback notes (private)

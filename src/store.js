@@ -53,6 +53,7 @@ export function createComment(store, input) {
     type,
     blocker: input.blocker != null ? !!input.blocker : p.blocker,
     status: 'open',
+    draft: input.draft ? true : undefined, // collected by the designer, not yet sent to agents
     text: p.type ? p.rest.trim() || text : text,
     author: input.author ? String(input.author).slice(0, 80) : undefined,
     target: sanitizeTarget(input.target),
@@ -95,12 +96,74 @@ export function addReply(c, { text, origin = 'human', author, status }, opts = {
 }
 
 export function patchComment(c, patch, opts = {}) {
+  if (patch.draft === false) send(c);
+  else if (patch.draft === true && c.status === 'open') c.draft = true;
   if (typeof patch.text === 'string' && patch.text.trim()) c.text = patch.text.trim();
   if (patch.type) c.type = normalizeType(patch.type) || c.type;
   if (patch.blocker != null) c.blocker = !!patch.blocker;
   if (patch.target !== undefined) c.target = sanitizeTarget(patch.target);
   if (patch.status) setStatus(c, patch.status, opts);
   c.updatedAt = new Date().toISOString();
+}
+
+/** Drafts: comments the designer is still collecting. Agents only see a comment once it is sent. */
+export const isDraft = (c) => c.draft === true;
+
+function send(c) {
+  if (!isDraft(c)) return false;
+  delete c.draft;
+  c.sentAt = new Date().toISOString();
+  return true;
+}
+
+/** Send all drafts as one round. Returns the comments sent. */
+export function sendRound(store) {
+  const sent = store.comments.filter((c) => send(c));
+  for (const c of sent) c.updatedAt = c.sentAt;
+  return sent;
+}
+
+// ---------- agent status (separate file, not committed: changes often, says nothing after the session) ----------
+export const AGENT_STATES = ['idle', 'working', 'waiting'];
+const AGENT_STALE_MS = 10 * 60 * 1000;
+
+export function agentPathFor(file) {
+  return file.replace(/\.json$/i, '') + '.agent.json';
+}
+
+export function readAgent(file) {
+  try { return JSON.parse(fs.readFileSync(agentPathFor(file), 'utf8')); } catch { return null; }
+}
+
+/** Write the agent status. state: idle | working | waiting; comment: number being worked on; note: one line for the panel. */
+export function writeAgent(file, { state, comment, note, name, connected } = {}) {
+  const prev = readAgent(file) || {};
+  const s = state ? String(state).toLowerCase() : prev.state || 'idle';
+  if (!AGENT_STATES.includes(s)) throw httpError(400, `Unknown agent state "${state}" – use ${AGENT_STATES.join(', ')}`);
+  const now = new Date().toISOString();
+  const out = {
+    state: s,
+    comment: s === 'working' && comment != null && comment !== '' ? Number(String(comment).replace(/^#/, '')) || undefined : undefined,
+    note: note != null ? String(note).slice(0, 160) || undefined : s === prev.state ? prev.note : undefined,
+    name: name ? String(name).slice(0, 40) : prev.name,
+    connected: connected ?? prev.connected,
+    updatedAt: state || note != null ? now : prev.updatedAt || now,
+    heartbeatAt: now,
+  };
+  fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  const target = agentPathFor(file);
+  const tmp = `${target}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, target);
+  return out;
+}
+
+/** Agent status for the panel: null when never written; `stale` when nothing was heard for 10 minutes. */
+export function agentView(file, now = Date.now()) {
+  const a = readAgent(file);
+  if (!a) return null;
+  const last = Date.parse(a.heartbeatAt || a.updatedAt || 0);
+  return { ...a, stale: !(now - last < AGENT_STALE_MS) };
 }
 
 function sanitizeTarget(t) {

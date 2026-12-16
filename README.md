@@ -94,6 +94,40 @@ pinpoint status 9 in_progress
 
 The browser picks up changes within a few seconds. The designer checks `implemented` comments and resolves them there.
 
+### Rounds instead of single comments
+
+By default the panel has **“Collect, then send”** on: new comments are **drafts** (yellow tag, dashed pin). Agents don't see them – neither `pinpoint list` nor the channel. **“Send round (n)”** releases them all at once; a single draft goes with **“Send now”**. Thread replies are always sent right away. Untick it to send every comment immediately (the behaviour up to 0.6). From the terminal: `pinpoint send`.
+
+### What the agent is doing
+
+A status line at the top of the panel shows **“Claude is working on #7 · Adjusting spacing”**, “Claude is waiting for you” or “Claude ready”, plus what is queued, how many questions wait for you and what is ready to check. The green dot means connected live (channel, below). Agents without the channel report through the CLI:
+
+```bash
+pinpoint agent working 7 "Adjusting spacing"   # or: idle, waiting
+```
+
+The status lives in `reviews/pinpoint.agent.json` next to the store – don't commit it (`*.agent.json` in `.gitignore`). After 10 minutes without a sign of life it counts as stale.
+
+## Live with Claude Code (channel)
+
+`pinpoint channel` is an MCP channel for Claude Code: when you send a round or reply in a thread, it lands in the running Claude session **at once** – no polling. Claude answers through tools in the same thread (`pinpoint_reply`, `pinpoint_status`, `pinpoint_agent`, `pinpoint_list`) and sets the status as it goes: `in_progress` when it starts, `question` when it needs you, `implemented` when done. The thread becomes a chat with Claude, right at the element.
+
+Add a `.mcp.json` to the project folder (or extend it):
+
+```json
+{ "mcpServers": { "pinpoint": { "command": "pinpoint", "args": ["channel"] } } }
+```
+
+Then start Claude Code with the channel – custom channels currently run only as a development channel in an interactive session:
+
+```bash
+claude --dangerously-load-development-channels server:pinpoint
+# also controllable from phone/browser:
+claude --dangerously-load-development-channels server:pinpoint --remote-control "my-project"
+```
+
+On first start Claude Code asks whether to use the MCP server and whether you really want the development channel. Limits: channels are a research preview (the protocol may change), need a claude.ai login or Console key, and sessions that `claude remote-control` starts itself in server mode don't load a channel. pinpoint deliberately does not relay permission prompts, because anyone who can reach its port could approve them.
+
 ## Vite plugin (optional)
 
 Inside a Vite project you can skip the proxy:

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readStore, writeStore, createComment, findComment, addReply, patchComment } from './store.js';
+import { readStore, writeStore, createComment, findComment, addReply, patchComment, sendRound, agentView, writeAgent } from './store.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = {
@@ -63,12 +63,23 @@ export async function handle(req, res, opts) {
 
   try {
     const human = req.headers['x-pinpoint-human'] === '1';
+    if (url === '/__pinpoint/api/agent') {
+      if (req.method === 'GET') return send(res, 200, agentView(opts.store)), true;
+      if (req.method === 'PUT') return send(res, 200, writeAgent(opts.store, await readBody(req))), true;
+      return send(res, 405, { error: 'Method not allowed' }), true;
+    }
+    if (url === '/__pinpoint/api/round' && req.method === 'POST') {
+      const store = readStore(opts.store);
+      const sent = sendRound(store);
+      if (sent.length) writeStore(opts.store, store, { lang: opts.lang });
+      return send(res, 200, { sent: sent.map((c) => c.number) }), true;
+    }
     const m = url.match(/^\/__pinpoint\/api\/comments(?:\/([^/]+))?(\/replies)?$/);
     if (!m) return send(res, 404, { error: 'Not found' }), true;
     const store = readStore(opts.store);
     const save = () => writeStore(opts.store, store, { lang: opts.lang });
 
-    if (!m[1] && req.method === 'GET') return send(res, 200, store), true;
+    if (!m[1] && req.method === 'GET') return send(res, 200, { ...store, agent: agentView(opts.store) }), true;
     if (!m[1] && req.method === 'POST') {
       const c = createComment(store, await readBody(req));
       save();

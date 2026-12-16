@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from '../src/server.js';
-import { readStore, writeStore, findComment, addReply, setStatus, createComment, DEFAULT_STORE } from '../src/store.js';
+import { readStore, writeStore, findComment, addReply, setStatus, createComment, sendRound, isDraft, writeAgent, agentPathFor, DEFAULT_STORE } from '../src/store.js';
+import { runChannel } from '../src/channel.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { OPEN_STATUSES, canonicalStatus, uiLang } from '../src/schema.js';
 
@@ -14,8 +15,9 @@ Usage
         Proxy in front of a running dev server (Vite, Next, Astro, Storybook …); open http://localhost:<port>
   pinpoint serve --dir <folder> [--port 4400] [--store FILE] [--lang de|en]
         Serve static HTML (e.g. key screens) with the overlay
-  pinpoint list [--status open|all|<s>,<s>] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
-        Export comments as Markdown (default: open ones = open, question, in_progress, implemented)
+  pinpoint list [--status open|all|<s>,<s>] [--drafts] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
+        Export comments as Markdown (default: open ones = open, question, in_progress, implemented;
+        drafts the designer has not sent yet are left out unless --drafts)
   pinpoint add <text> [--route /path] [--selector CSS] [--label TEXT] [--type T] [--blocker] [--human]
         New comment, e.g. an AI finding: pinpoint add "[AI-D] Spacing uneven" --route / --selector "main h1"
         (as AI unless --human; without --selector it is a screen comment)
@@ -23,6 +25,13 @@ Usage
         Answer in the thread (as agent unless --human)
   pinpoint status <number> <status> [--human]
         Change status; "resolved" requires --human (agents set "implemented")
+  pinpoint send
+        Send the designer's drafts as one round (same as "Send round" in the panel)
+  pinpoint agent <idle|working|waiting> [<number>] [<note …>] [--name NAME]
+        Tell the panel what the agent is doing, e.g. pinpoint agent working 7 "Adjusting spacing"
+  pinpoint channel [--store FILE] [--lang de|en]
+        MCP channel for Claude Code (stdio): pushes sent rounds and designer replies into the session,
+        tools to reply, set status and report progress. See README "Live with Claude Code".
 
 Store: ${DEFAULT_STORE} (JSON, source) + .md log next to it. Schema: schema/SCHEMA.md
 Language: --lang, else PINPOINT_LANG, else LANG.`;
@@ -60,7 +69,7 @@ try {
   } else if (cmd === 'list') {
     const data = readStore(store);
     const want = !flags.status ? OPEN_STATUSES : flags.status === 'all' ? null : String(flags.status).split(',').map(canonicalStatus).filter(Boolean);
-    const comments = want ? data.comments.filter((c) => want.includes(c.status)) : data.comments;
+    const comments = (want ? data.comments.filter((c) => want.includes(c.status)) : data.comments).filter((c) => flags.drafts || !isDraft(c));
     const md = renderMarkdown(data, { lang, comments });
     if (flags.out) { fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true }); fs.writeFileSync(flags.out, md); console.log(`${comments.length} → ${flags.out}`); }
     if (flags.json) { fs.writeFileSync(flags.json, JSON.stringify({ ...data, comments }, null, 2) + '\n'); console.log(`${comments.length} → ${flags.json}`); }
@@ -91,6 +100,19 @@ try {
     setStatus(c, s, { human: !!flags.human });
     writeStore(store, data, { lang });
     console.log(`#${c.number} → ${c.status}`);
+  } else if (cmd === 'send') {
+    const data = readStore(store);
+    const sent = sendRound(data);
+    if (sent.length) writeStore(store, data, { lang });
+    console.log(sent.length ? `sent ${sent.map((c) => `#${c.number}`).join(' ')}` : 'no drafts');
+  } else if (cmd === 'agent') {
+    const [state, ...rest] = pos;
+    if (!state) fail('usage: pinpoint agent <idle|working|waiting> [<number>] [<note …>]');
+    const comment = rest.length && /^#?\d+$/.test(rest[0]) ? rest.shift() : undefined;
+    const a = writeAgent(store, { state, comment, note: rest.length ? rest.join(' ') : '', name: flags.name });
+    console.log(`agent ${a.state}${a.comment ? ` #${a.comment}` : ''}${a.note ? ` · ${a.note}` : ''}  (${path.relative(process.cwd(), agentPathFor(store))})`);
+  } else if (cmd === 'channel') {
+    await runChannel({ store, lang });
   } else {
     fail(`unknown command "${cmd}" – see pinpoint help`);
   }

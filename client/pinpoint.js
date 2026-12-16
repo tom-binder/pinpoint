@@ -7,7 +7,7 @@ const API = '/__pinpoint/api/comments';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
-const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact }
+const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect }
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
 const UI = {
@@ -20,6 +20,11 @@ const UI = {
     filterHere: 'This page only', none: 'No comments.', notFound: 'element not found', ai: 'AI', you: 'Designer',
     offline: 'pinpoint server not reachable – comments are not saved.', blocker: 'Blocker', close: 'Close',
     pick: 'Pick a type', screenLabel: 'Screen',
+    draft: 'Draft', collect: 'Collect, then send', collectHint: 'New comments stay drafts until you send the round – the agent does not see them yet',
+    sendRound: (n) => `Send round (${n})`, sendOne: 'Send now', noDrafts: 'No drafts',
+    agentOff: 'Agent not connected live', agentOffHint: 'Sent comments are picked up on the agent’s next check',
+    agentIdle: (a) => `${a} ready`, agentWorking: (a, n) => `${a} is working on #${n}`, agentBusy: (a) => `${a} is working`, agentWaiting: (a) => `${a} is waiting for you`,
+    queue: (n) => `${n} waiting`, questions: (n) => `${n} question${n === 1 ? '' : 's'} for you`, review: (n) => `${n} to check`,
   },
   de: {
     comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Esc beendet',
@@ -30,6 +35,11 @@ const UI = {
     filterHere: 'Nur diese Seite', none: 'Keine Kommentare.', notFound: 'Element nicht gefunden', ai: 'KI', you: 'Designer',
     offline: 'pinpoint-Server nicht erreichbar – Kommentare werden nicht gespeichert.', blocker: 'Blocker', close: 'Schließen',
     pick: 'Typ wählen', screenLabel: 'Screen',
+    draft: 'Entwurf', collect: 'Sammeln, dann senden', collectHint: 'Neue Kommentare bleiben Entwürfe, bis du die Runde sendest – der Agent sieht sie noch nicht',
+    sendRound: (n) => `Runde senden (${n})`, sendOne: 'Jetzt senden', noDrafts: 'Keine Entwürfe',
+    agentOff: 'Agent nicht live verbunden', agentOffHint: 'Gesendete Kommentare holt der Agent bei seiner nächsten Abfrage',
+    agentIdle: (a) => `${a} bereit`, agentWorking: (a, n) => `${a} arbeitet an #${n}`, agentBusy: (a) => `${a} arbeitet`, agentWaiting: (a) => `${a} wartet auf dich`,
+    queue: (n) => `${n} in der Warteschlange`, questions: (n) => `${n} Rückfrage${n === 1 ? '' : 'n'} an dich`, review: (n) => `${n} zu prüfen`,
   },
 };
 
@@ -103,10 +113,13 @@ class PinpointOverlay extends HTMLElement {
     this.dock = this.dockPref; // current side; may flip to keep a selected element visible
     this.width = Math.max(280, Math.min(Number(prefs.width) || 400, 720));
     this.compact = !!prefs.compact;
+    this.collect = prefs.collect !== false; // new comments are drafts until the round is sent
+    this.agent = null; // agent status from <store>.agent.json
+    this.agentKey = '';
   }
 
   savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact })); } catch {}
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact, collect: this.collect })); } catch {}
   }
 
   connectedCallback() {
@@ -160,7 +173,12 @@ class PinpointOverlay extends HTMLElement {
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       this.setOffline(false);
-      if (data.updatedAt === this.updatedAt) return;
+      const { heartbeatAt, ...agent } = data.agent || {};
+      const agentKey = JSON.stringify(agent);
+      const agentChanged = agentKey !== this.agentKey;
+      this.agent = data.agent || null;
+      this.agentKey = agentKey;
+      if (data.updatedAt === this.updatedAt) { if (agentChanged) this.renderStatus(); return; } // status only: keep typed replies
       this.updatedAt = data.updatedAt;
       this.comments = data.comments || [];
       this.renderAll();
@@ -467,7 +485,7 @@ class PinpointOverlay extends HTMLElement {
     const text = this.$('.composer textarea').value.trim();
     if (!text) return;
     const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, textSnippet: undefined, rect: undefined } : c.target;
-    const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web' });
+    const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web', draft: this.collect });
     if (created) { this.closeComposer(); this.selected = created.id; this.renderAll(); }
   }
 
@@ -490,6 +508,7 @@ class PinpointOverlay extends HTMLElement {
     if (f === 'filter') { this.filter = e.target.value; this.renderAll(); }
     if (f === 'here') { this.hereOnly = e.target.checked; this.renderAll(); }
     if (f === 'compact') { this.compact = e.target.checked; this.savePrefs(); this.renderAll(); }
+    if (f === 'collect') { this.collect = e.target.checked; this.savePrefs(); this.renderStatus(); }
     if (f === 'status') this.call('PATCH', `${API}/${e.target.closest('[data-id]').dataset.id}`, { status: e.target.value });
   }
 
@@ -522,6 +541,8 @@ class PinpointOverlay extends HTMLElement {
       else { this.selected = id; this.renderAll(); }
     }
     else if (a === 'dock') { this.dock = this.dockPref = this.dock === 'right' ? 'left' : 'right'; this.savePrefs(); this.renderAll(); }
+    else if (a === 'round') this.call('POST', '/__pinpoint/api/round');
+    else if (a === 'sendone') this.call('PATCH', `${API}/${id}`, { draft: false });
     else if (a === 'resolve') this.call('PATCH', `${API}/${id}`, { status: 'resolved' });
     else if (a === 'reopen') this.call('PATCH', `${API}/${id}`, { status: 'open' });
     else if (a === 'show') this.show(id);
@@ -678,7 +699,7 @@ class PinpointOverlay extends HTMLElement {
       else if (c.target.position) { x = c.target.position.xPct / 100 * innerWidth; y = c.target.position.yDoc - scrollY; }
       else continue;
       if (y < -30 || y > innerHeight + 30) continue;
-      pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${typeColor(c.type)}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
+      pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}${c.draft ? ' draft' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${typeColor(c.type)}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
     }
     this.$('.pins').innerHTML = pins.join('');
     this.renderLinks();
@@ -732,7 +753,7 @@ class PinpointOverlay extends HTMLElement {
     const elsewhere = this.hereOnly ? this.visible().length - list.length : 0;
     const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`).trim();
     const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
-    const mini = (c) => `<article class="card mini" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}">
+    const mini = (c) => `<article class="card mini${c.draft ? ' draft' : ''}" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}">
         <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}</article>`;
     const card = (c) => {
       if (this.compact && c.id !== this.selected) return mini(c);
@@ -742,13 +763,13 @@ class PinpointOverlay extends HTMLElement {
       const confirm = this.pendingDelete === c.id;
       return `<article class="card${c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
         <header><span class="badge">${esc(badge(c))}${isCustomType(c.type) ? '' : ` ${esc(label(c.type, this.lang))}`}</span>
-          ${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
+          ${c.draft ? `<span class="tag draft">${esc(t.draft)}</span>` : ''}${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
           <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
           <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : TRASH}</button></header>
         <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
         <p class="text">${esc(c.text)}</p>
         ${c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}</b> ${esc(r.text)}</div>`).join('')}
-        <div class="settle">${c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div>
+        <div class="settle">${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div>
         <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
         <div class="actions"><button type="button" data-a="reply">${esc(t.reply)}</button></div></article>`;
     };
@@ -760,8 +781,40 @@ class PinpointOverlay extends HTMLElement {
         <button type="button" class="icon" data-a="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">✕</button></div>
       <div class="opts"><label class="row"><input type="checkbox" data-f="here"${this.hereOnly ? ' checked' : ''}> ${esc(t.filterHere)}</label>
         <label class="row"><input type="checkbox" data-f="compact"${this.compact ? ' checked' : ''}> ${esc(t.compact)}</label></div>
+      <div class="status" aria-live="polite"></div>
       <div class="list${this.compact ? ' compact' : ''}">${list.length ? list.map(card).join('') : `<p class="empty">${esc(t.none)}</p>`}${elsewhere ? `<button type="button" class="more" data-a="others">${esc(t.others(elsewhere))}</button>` : ''}</div>`;
+    this.renderStatus();
     p.querySelector('.card.sel')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Agent line (live status from the agent), counts that need someone, and the round: collect toggle + send button. */
+  renderStatus() {
+    const el = this.panelOpen && this.$('.panel .status');
+    if (!el) return;
+    const t = this.t;
+    const a = this.agent && !this.agent.stale ? this.agent : null;
+    const name = a?.name || 'Claude';
+    const live = !!a?.connected;
+    const sent = this.comments.filter((c) => !c.draft);
+    const working = sent.filter((c) => c.status === 'in_progress');
+    const drafts = this.comments.filter((c) => c.draft).length;
+    const queue = sent.filter((c) => c.status === 'open' && c.origin !== 'ai').length;
+    const questions = sent.filter((c) => c.status === 'question').length;
+    const review = sent.filter((c) => c.status === 'implemented').length;
+    let line, state;
+    if (a?.state === 'working' || (a && working.length)) {
+      const n = a.comment || working[0]?.number;
+      line = n ? t.agentWorking(name, n) : t.agentBusy(name);
+      state = 'working';
+    } else if (a?.state === 'waiting') { line = t.agentWaiting(name); state = 'waiting'; }
+    else if (a && live) { line = t.agentIdle(name); state = 'idle'; }
+    else { line = t.agentOff; state = 'off'; }
+    const note = a?.note && state !== 'off' ? ` · ${a.note}` : '';
+    const counts = [queue && t.queue(queue), questions && t.questions(questions), review && t.review(review)].filter(Boolean).join(' · ');
+    el.innerHTML = `<div class="agent ${state}"${state === 'off' ? ` title="${esc(t.agentOffHint)}"` : ''}><span class="dot${live ? ' live' : ''}"></span><span class="line">${esc(line + note)}</span></div>
+      ${counts ? `<div class="counts">${esc(counts)}</div>` : ''}
+      <div class="round"><label class="row" title="${esc(t.collectHint)}"><input type="checkbox" data-f="collect"${this.collect ? ' checked' : ''}> ${esc(t.collect)}</label>
+        <button type="button" class="primary" data-a="round"${drafts ? '' : ' disabled'}>${esc(drafts ? t.sendRound(drafts) : t.noDrafts)}</button></div>`;
   }
 }
 
@@ -806,6 +859,7 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .pin { position: fixed; pointer-events: auto; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px 13px 13px 2px; background: var(--c); color: #fff; border: 2px solid #fff; font-weight: 700; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .pin.sel { outline: 3px solid #0f172a; }
 .pin.lost { opacity: .6; border-style: dashed; }
+.pin.draft { border-style: dashed; opacity: .75; }
 .pin.done { background: repeating-linear-gradient(45deg, var(--c), var(--c) 4px, #16a34a 4px, #16a34a 8px); }
 .fab { position: fixed; right: 16px; bottom: 16px; z-index: 2147483001; border-radius: 22px; padding: 10px 14px; background: #0f172a; color: #fff; border: none; box-shadow: 0 2px 10px rgba(0,0,0,.3); font-weight: 600; }
 .fab.on { background: #2563eb; }
@@ -858,6 +912,20 @@ button.ok:hover { background: #16a34a; color: #fff; }
 .badge { font-weight: 700; color: var(--c); }
 .tag { font-size: 11px; background: #e2e8f0; border-radius: 4px; padding: 1px 5px; }
 .tag.red { background: #fee2e2; color: #b91c1c; }
+.tag.draft { background: #fef9c3; color: #854d0e; }
+.card.mini.draft { border-style: dashed; border-left-style: solid; }
+.status { margin: 0 10px 8px; padding: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; display: grid; gap: 6px; font-size: 13px; }
+.status .agent { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.status .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .agent.off { color: #64748b; }
+.status .agent.waiting .line { color: #b45309; font-weight: 600; }
+.status .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; }
+.status .dot.live { background: #16a34a; }
+.status .agent.working .dot.live { animation: pp-pulse 1.2s ease-in-out infinite; }
+@keyframes pp-pulse { 50% { opacity: .35; } }
+.status .counts { color: #475569; font-size: 12px; }
+.status .round { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+button:disabled { opacity: .5; cursor: default; }
 .where { font-size: 12px; color: #475569; }
 .more { display: block; width: 100%; margin-top: 4px; color: #2563eb; background: none; border: 1px dashed #cbd5e1; }
 .goto { all: unset; cursor: pointer; color: #2563eb; border-radius: 4px; }

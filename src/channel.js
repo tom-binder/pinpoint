@@ -1,0 +1,218 @@
+// pinpoint · MCP channel for Claude Code (stdio, newline-delimited JSON-RPC, no SDK).
+// Pushes what the designer sends into a running Claude Code session and gives Claude tools to answer:
+//   • a round of comments sent from the panel ("Send round" / `pinpoint send`)
+//   • a designer's reply in a thread (the thread works like a chat)
+// Claude Code loads it as a development channel:  claude --dangerously-load-development-channels server:pinpoint
+// Spec: https://code.claude.com/docs/en/channels-reference (research preview – the contract may change).
+import fs from 'node:fs';
+import readline from 'node:readline';
+import { readStore, writeStore, findComment, addReply, setStatus, isDraft, writeAgent } from './store.js';
+import { renderMarkdown } from './markdown.js';
+import { OPEN_STATUSES } from './schema.js';
+
+const PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
+const POLL_MS = 1000;
+const SETTLE_MS = 1500; // wait for quiet before pushing, so a burst of saves arrives as one event
+const HEARTBEAT_MS = 30 * 1000;
+
+const INSTRUCTIONS = `pinpoint is the designer's comment tool for this project: pins on elements of the running app, stored in the pinpoint store (JSON + Markdown).
+Events arrive as <channel source="pinpoint" kind="round|reply|pending" comments="7,8">…</channel>:
+- kind="round": the designer sent a round of new comments. Work through them in order.
+- kind="reply": the designer answered in a thread (often to your question). Continue that comment.
+- kind="pending": comments that were already waiting when this session connected.
+How to work a comment, so the designer sees progress in the panel:
+1. pinpoint_reply with status "in_progress" and one short line on what you will do (this also shows "working on #n" in the panel).
+2. Do the work in the code.
+3. pinpoint_reply with status "implemented" and one sentence on what changed – or status "question" with one concrete question when you need a decision. Never guess on decisions.
+Rules from the comment type: "?:" questions get an answer, no code change; "E:" decisions get options, not code; "I:" ideas are parked – reply that you parked it; "M:" marks a manual change – never overwrite it. Blockers ("!") first.
+Only a human sets "resolved". Keep replies short and in the designer's language. Use pinpoint_list to see all open comments; pinpoint_agent to report idle/working/waiting with a note.`;
+
+const TOOLS = [
+  {
+    name: 'pinpoint_list',
+    description: 'Open comments the designer has sent (Markdown with element, selector, route, text and thread). Drafts are not included.',
+    inputSchema: { type: 'object', properties: { status: { type: 'string', description: 'open (default) or all' } } },
+  },
+  {
+    name: 'pinpoint_reply',
+    description: 'Answer in a comment thread and optionally set its status (in_progress, question, implemented). The designer sees it in the panel within seconds.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        number: { type: 'integer', description: 'Comment number, e.g. 7 for #7' },
+        text: { type: 'string', description: 'One or two short sentences' },
+        status: { type: 'string', enum: ['in_progress', 'question', 'implemented'] },
+      },
+      required: ['number', 'text'],
+    },
+  },
+  {
+    name: 'pinpoint_status',
+    description: 'Set a comment status without a reply (in_progress, question, implemented, open). Only a human sets resolved.',
+    inputSchema: {
+      type: 'object',
+      properties: { number: { type: 'integer' }, status: { type: 'string', enum: ['open', 'in_progress', 'question', 'implemented'] } },
+      required: ['number', 'status'],
+    },
+  },
+  {
+    name: 'pinpoint_agent',
+    description: 'Report what you are doing in the panel status line: idle, working (with comment number) or waiting (for the designer).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', enum: ['idle', 'working', 'waiting'] },
+        comment: { type: 'integer', description: 'Comment number while working' },
+        note: { type: 'string', description: 'One short line, e.g. "Running the tests"' },
+      },
+      required: ['state'],
+    },
+  },
+];
+
+/** What the channel remembers per comment: sent or not, and how many human replies it has seen. */
+export function snapshot(store) {
+  const m = new Map();
+  for (const c of store.comments) m.set(c.id, { sent: !isDraft(c), human: c.replies.filter((r) => r.origin !== 'ai').length });
+  return m;
+}
+
+/** Changes between two snapshots that Claude should hear about: newly sent human comments, new human replies. */
+export function diff(before, store) {
+  const round = [], replies = [];
+  for (const c of store.comments) {
+    if (isDraft(c) || c.origin === 'ai' || c.status === 'resolved') continue;
+    const was = before.get(c.id);
+    const human = c.replies.filter((r) => r.origin !== 'ai').length;
+    if (!was || !was.sent) { if (c.status === 'open') round.push(c); }
+    else if (human > was.human) replies.push(c);
+  }
+  return { round, replies };
+}
+
+/** Comments waiting for an agent: sent, by a human, open (not answered or worked on yet). */
+export function pending(store) {
+  return store.comments.filter((c) => !isDraft(c) && c.origin !== 'ai' && c.status === 'open');
+}
+
+export async function runChannel({ store: file, lang = 'en', input = process.stdin, output = process.stdout }) {
+  const write = (msg) => output.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
+  const notify = (method, params) => write({ method, params });
+  const log = (...a) => process.stderr.write(`pinpoint channel: ${a.join(' ')}\n`); // stdout is the protocol
+
+  let seen = snapshot(readStore(file));
+  let lastMtime = mtime(file);
+  let queued = { round: new Map(), replies: new Map() };
+  let settleTimer = null;
+  let timers = [];
+
+  const push = (kind, comments, intro) => {
+    if (!comments.length) return;
+    const store = readStore(file);
+    const md = renderMarkdown(store, { lang, comments: comments.map((c) => findComment(store, c.id)) });
+    notify('notifications/claude/channel', {
+      content: `${intro}\n\n${md}`,
+      meta: { kind, comments: comments.map((c) => c.number).join(',') },
+    });
+  };
+
+  const flush = () => {
+    settleTimer = null;
+    const { round, replies } = queued;
+    queued = { round: new Map(), replies: new Map() };
+    push('round', [...round.values()], `The designer sent a round of ${round.size} comment(s) in pinpoint.`);
+    push('reply', [...replies.values()], `The designer replied in ${replies.size} thread(s) in pinpoint.`);
+  };
+
+  const check = () => {
+    const m = mtime(file);
+    if (m === lastMtime) return;
+    lastMtime = m;
+    let store;
+    try { store = readStore(file); } catch (e) { return log(e.message); } // half-written by another process: next tick
+    const { round, replies } = diff(seen, store);
+    seen = snapshot(store);
+    for (const c of round) queued.round.set(c.id, c);
+    for (const c of replies) if (!queued.round.has(c.id)) queued.replies.set(c.id, c);
+    if (queued.round.size || queued.replies.size) { clearTimeout(settleTimer); settleTimer = setTimeout(flush, SETTLE_MS); }
+  };
+
+  const agent = (patch) => { try { writeAgent(file, patch); } catch (e) { log(e.message); } };
+
+  const start = () => {
+    agent({ state: 'idle', note: '', connected: true });
+    const waiting = pending(readStore(file));
+    push('pending', waiting, `${waiting.length} comment(s) were already waiting in pinpoint when this session connected.`);
+    timers.push(setInterval(check, POLL_MS), setInterval(() => agent({ connected: true }), HEARTBEAT_MS));
+  };
+
+  const stop = () => {
+    for (const t of timers) clearInterval(t);
+    clearTimeout(settleTimer);
+    agent({ state: 'idle', note: '', connected: false });
+  };
+
+  const callTool = (name, args = {}) => {
+    if (name === 'pinpoint_list') {
+      const store = readStore(file);
+      const list = store.comments.filter((c) => !isDraft(c) && (args.status === 'all' || OPEN_STATUSES.includes(c.status)));
+      return renderMarkdown(store, { lang, comments: list });
+    }
+    if (name === 'pinpoint_agent') {
+      const a = writeAgent(file, { state: args.state, comment: args.comment, note: args.note ?? '' });
+      return `agent ${a.state}${a.comment ? ` #${a.comment}` : ''}`;
+    }
+    if (name === 'pinpoint_reply' || name === 'pinpoint_status') {
+      const store = readStore(file);
+      const c = findComment(store, args.number);
+      if (name === 'pinpoint_reply') addReply(c, { text: args.text, origin: 'ai', status: args.status });
+      else setStatus(c, args.status);
+      writeStore(file, store, { lang });
+      seen = snapshot(store); // our own write is not news
+      lastMtime = mtime(file);
+      if (c.status === 'in_progress') agent({ state: 'working', comment: c.number, note: name === 'pinpoint_reply' ? args.text : '' });
+      else if (c.status === 'question') agent({ state: 'waiting', note: `#${c.number}` });
+      else if (!store.comments.some((x) => x.status === 'in_progress')) agent({ state: 'idle', note: '' });
+      return `#${c.number} → ${c.status}`;
+    }
+    throw Object.assign(new Error(`unknown tool: ${name}`), { code: -32602 });
+  };
+
+  const onMessage = (msg) => {
+    const { id, method, params } = msg;
+    if (method === 'initialize') {
+      const v = params?.protocolVersion;
+      return write({ id, result: {
+        protocolVersion: PROTOCOLS.includes(v) ? v : '2025-06-18',
+        capabilities: { experimental: { 'claude/channel': {} }, tools: {} },
+        serverInfo: { name: 'pinpoint', version: '0.7.0' },
+        instructions: INSTRUCTIONS,
+      } });
+    }
+    if (method === 'notifications/initialized') return start();
+    if (method === 'ping') return write({ id, result: {} });
+    if (method === 'tools/list') return write({ id, result: { tools: TOOLS } });
+    if (method === 'tools/call') {
+      try {
+        return write({ id, result: { content: [{ type: 'text', text: callTool(params?.name, params?.arguments) }] } });
+      } catch (e) {
+        return write({ id, result: { content: [{ type: 'text', text: e.message }], isError: true } });
+      }
+    }
+    if (id !== undefined && method) write({ id, error: { code: -32601, message: `Method not found: ${method}` } });
+  };
+
+  const rl = readline.createInterface({ input });
+  rl.on('line', (line) => {
+    if (!line.trim()) return;
+    let msg;
+    try { msg = JSON.parse(line); } catch { return write({ id: null, error: { code: -32700, message: 'Parse error' } }); }
+    onMessage(msg);
+  });
+  await new Promise((resolve) => rl.on('close', resolve));
+  stop();
+}
+
+function mtime(file) {
+  try { return fs.statSync(file).mtimeMs; } catch { return 0; }
+}

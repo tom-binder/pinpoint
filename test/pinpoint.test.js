@@ -177,3 +177,118 @@ test('client does not shadow browser globals (CSS.escape is used for ids)', () =
   for (const g of ['CSS', 'document', 'window', 'location', 'history', 'navigator'])
     assert.doesNotMatch(src, new RegExp(`^(const|let|var|function|class)\\s+${g}\\b`, 'm'), `top-level "${g}" shadows a browser global`);
 });
+
+test('drafts: hidden from agents until the round is sent', async () => {
+  const { sendRound, isDraft, writeAgent, agentView, agentPathFor } = await import('../src/store.js');
+  const s = emptyStore();
+  const a = createComment(s, { text: 'D: a', draft: true });
+  const b = createComment(s, { text: 'D: b', draft: true });
+  const c = createComment(s, { text: 'D: c' });
+  assert.deepEqual([isDraft(a), isDraft(c)], [true, false]);
+  patchComment(a, { draft: false });
+  assert.ok(!isDraft(a) && a.sentAt);
+  assert.deepEqual(sendRound(s).map((x) => x.number), [b.number]);
+  assert.deepEqual(sendRound(s), []);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const file = path.join(dir, 'reviews', 'pinpoint.json');
+  assert.equal(agentView(file), null);
+  writeAgent(file, { state: 'working', comment: '#7', note: 'Abstände' });
+  assert.ok(agentPathFor(file).endsWith('pinpoint.agent.json'));
+  const v = agentView(file);
+  assert.deepEqual([v.state, v.comment, v.note, v.stale], ['working', 7, 'Abstände', false]);
+  assert.equal(writeAgent(file, { connected: true }).note, 'Abstände'); // heartbeat keeps the state
+  assert.equal(writeAgent(file, { state: 'idle' }).comment, undefined);
+  assert.equal(agentView(file, Date.now() + 11 * 60 * 1000).stale, true);
+  assert.throws(() => writeAgent(file, { state: 'sleeping' }), /Unknown agent state/);
+});
+
+test('api: round sends drafts, agent status rides along with the comments', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const store = path.join(dir, 'c.json');
+  const srv = createServer({ dir, store });
+  const port = await listen(srv);
+  try {
+    await get(port, '/__pinpoint/api/comments', { method: 'POST', body: { text: 'D: eins', draft: true } });
+    await get(port, '/__pinpoint/api/comments', { method: 'POST', body: { text: 'D: zwei', draft: true } });
+    assert.equal(readStore(store).comments.filter((c) => c.draft).length, 2);
+    const r = await get(port, '/__pinpoint/api/round', { method: 'POST' });
+    assert.deepEqual(JSON.parse(r.body).sent, [1, 2]);
+    assert.equal(readStore(store).comments.filter((c) => c.draft).length, 0);
+    await get(port, '/__pinpoint/api/agent', { method: 'PUT', body: { state: 'working', comment: 2 } });
+    const all = JSON.parse((await get(port, '/__pinpoint/api/comments')).body);
+    assert.deepEqual([all.agent.state, all.agent.comment], ['working', 2]);
+  } finally { srv.close(); }
+});
+
+test('cli: list leaves drafts out, send sends them, agent reports', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const store = path.join(dir, 'c.json');
+  const s = emptyStore();
+  createComment(s, { text: 'D: Entwurf eins', draft: true });
+  writeStore(store, s);
+  const bin = new URL('../bin/pinpoint.js', import.meta.url).pathname;
+  const run = (...a) => execFileSync('node', [bin, ...a, '--store', store]).toString();
+  assert.doesNotMatch(run('list'), /Entwurf eins/);
+  assert.match(run('list', '--drafts'), /Entwurf eins/);
+  assert.match(run('send'), /sent #1/);
+  assert.match(run('list'), /Entwurf eins/);
+  assert.match(run('agent', 'working', '1', 'Passe', 'Abstände', 'an'), /agent working #1 · Passe Abstände an/);
+});
+
+test('channel: speaks MCP over stdio, pushes sent rounds and designer replies, tools answer', async () => {
+  const { spawn } = await import('node:child_process');
+  const { sendRound } = await import('../src/store.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const store = path.join(dir, 'c.json');
+  const s = emptyStore();
+  createComment(s, { text: 'D: wartet schon' });
+  createComment(s, { text: 'C: Entwurf', draft: true });
+  writeStore(store, s);
+  const bin = new URL('../bin/pinpoint.js', import.meta.url).pathname;
+  const child = spawn('node', [bin, 'channel', '--store', store], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const msgs = [];
+  let buf = '';
+  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { msgs.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
+  const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
+  const waitFor = async (pred, ms = 6000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const m = msgs.find(pred); if (m) return m; await new Promise((r) => setTimeout(r, 50)); }
+    throw new Error('timeout waiting for message; got ' + JSON.stringify(msgs));
+  };
+  const channel = (kind) => (m) => m.method === 'notifications/claude/channel' && m.params.meta.kind === kind;
+  try {
+    send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } });
+    const init = await waitFor((m) => m.id === 1);
+    assert.deepEqual(init.result.capabilities.experimental, { 'claude/channel': {} });
+    assert.match(init.result.instructions, /pinpoint_reply/);
+    send({ method: 'notifications/initialized' });
+    const pend = await waitFor(channel('pending'));
+    assert.equal(pend.params.meta.comments, '1');
+    assert.doesNotMatch(pend.params.content, /Entwurf/);
+
+    const s2 = readStore(store); sendRound(s2); writeStore(store, s2);
+    const round = await waitFor(channel('round'));
+    assert.equal(round.params.meta.comments, '2');
+    assert.match(round.params.content, /Entwurf/);
+
+    send({ id: 2, method: 'tools/call', params: { name: 'pinpoint_reply', arguments: { number: 2, text: 'Kürzer oder länger?', status: 'question' } } });
+    assert.match((await waitFor((m) => m.id === 2)).result.content[0].text, /#2 → question/);
+    assert.equal(JSON.parse(fs.readFileSync(store.replace(/\.json$/, '.agent.json'), 'utf8')).state, 'waiting');
+
+    const s3 = readStore(store); addReply(s3.comments[1], { text: 'Kürzer', origin: 'human' }); writeStore(store, s3);
+    const reply = await waitFor(channel('reply'));
+    assert.equal(reply.params.meta.comments, '2');
+    assert.ok(!msgs.some((m) => channel('reply')(m) && m !== reply), 'own AI reply must not echo back');
+
+    send({ id: 3, method: 'tools/call', params: { name: 'pinpoint_status', arguments: { number: 1, status: 'resolved' } } });
+    assert.equal((await waitFor((m) => m.id === 3)).result.isError, true);
+    send({ id: 4, method: 'tools/list' });
+    assert.deepEqual((await waitFor((m) => m.id === 4)).result.tools.map((t) => t.name), ['pinpoint_list', 'pinpoint_reply', 'pinpoint_status', 'pinpoint_agent']);
+  } finally {
+    child.stdin.end();
+    await new Promise((r) => child.on('close', r));
+  }
+  assert.equal(JSON.parse(fs.readFileSync(store.replace(/\.json$/, '.agent.json'), 'utf8')).connected, false);
+});

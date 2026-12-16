@@ -8,14 +8,14 @@ const T = {
     cols: '| # | ID | Prefix | Type | Status | Element | Author | Date | Replies | Excerpt |',
     element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', selector: 'Selector',
     snippet: 'Text', page: 'Page', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
-    none: '_No comments._', figma: 'Figma node', comment: 'Comment',
+    none: '_No comments._', figma: 'Figma node', comment: 'Comment', draft: 'draft',
   },
   de: {
     title: 'Kommentare – Export', comments: 'Kommentare', blockers: 'Blocker', byAi: 'von KI', open: 'offen',
     cols: '| # | ID | Präfix | Typ | Status | Element | Autor | Datum | Antworten | Kurztext |',
     element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', selector: 'Selektor',
     snippet: 'Text', page: 'Seite', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
-    none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar',
+    none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar', draft: 'Entwurf',
   },
 };
 
@@ -68,12 +68,12 @@ export function renderMarkdown(store, { lang = 'en', comments } = {}) {
   out.push(t.cols, '|---|---|---|---|---|---|---|---|---|---|');
   for (const c of list) {
     const ex = c.text.replace(/\s+/g, ' ').replace(/\|/g, '/').slice(0, 80);
-    out.push(`| #${c.number} | \`${c.id}\` | \`${prefixOf(c)}\` | ${label(c.type, lang)}${c.blocker ? ` · **${label('blocker', lang)}**` : ''} | ${label(c.status, lang, true)} | ${elementOf(c, t).replace(/\|/g, '/')} | ${c.author || (c.origin === 'ai' ? t.agent : t.human)} | ${fmtDate(c.createdAt, lang)} | ${c.replies.length} | ${ex} |`);
+    out.push(`| #${c.number} | \`${c.id}\` | \`${prefixOf(c)}\` | ${label(c.type, lang)}${c.blocker ? ` · **${label('blocker', lang)}**` : ''} | ${label(c.status, lang, true)}${c.draft ? ` (${t.draft})` : ''} | ${elementOf(c, t).replace(/\|/g, '/')} | ${c.author || (c.origin === 'ai' ? t.agent : t.human)} | ${fmtDate(c.createdAt, lang)} | ${c.replies.length} | ${ex} |`);
   }
   out.push('');
   for (const c of list) {
     const g = c.target || {};
-    out.push(`## #${c.number} \`${prefixOf(c)}\` ${label(c.type, lang)} – ${label(c.status, lang, true)}`, '');
+    out.push(`## #${c.number} \`${prefixOf(c)}\` ${label(c.type, lang)} – ${label(c.status, lang, true)}${c.draft ? ` (${t.draft})` : ''}`, '');
     out.push(`- **${t.element}:** ${elementOf(c, t)}`);
     const link = pageLink(g, c);
     if (link) out.push(`- **${t.page}:** [${String(g.pageTitle || g.route || link).replace(/[[\]]/g, '')}](${link})`);
