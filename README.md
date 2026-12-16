@@ -145,6 +145,7 @@ The overlay only loads in `vite dev`; production builds stay clean.
 | Option | Default | |
 |---|---|---|
 | `--target <url\|port>` / `--dir <folder>` | – | exactly one |
+| `--host` | all interfaces | address to listen on; `127.0.0.1` lets only this machine (or an SSH tunnel) reach it |
 | `--port` | 4400 | proxy port |
 | `--store` | `reviews/pinpoint.json` | JSON source; Markdown log next to it |
 | `--lang en\|de` | `PINPOINT_LANG`, `LANG` | log and overlay language (otherwise the overlay follows the browser) |
