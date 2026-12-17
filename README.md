@@ -28,7 +28,9 @@ Try the demo from this repo: `pinpoint serve --dir demo --store demo/comments.js
 
 ## Commenting
 
-Press **Alt+C** (or 💬) and click any element. Type your note, optionally starting with a prefix, and save with **⌘/Ctrl+Enter**.
+Press **Alt+C** (or the add-comment button) and click any element. Type your note, optionally starting with a prefix, and save with **⌘/Ctrl+Enter**. **Shift+click** collects several elements for one comment, before or while you write; the pin sits on the first, lines lead to all.
+
+**The button bar** (bottom right): the sparkle shows the agent – violet while it works, green when ready, amber when it waits for you or has questions or things to check (with a count), grey when not connected; a click opens the comments. Then: new comment, new note (opens the Notes tab with a fresh line), and the comment panel with the number of open comments. Pins have the shape of the add-comment bubble in their type's colour; drafts are dashed, implemented ones striped green.
 
 ![Writing a comment: the composer on a button, the type chip, a D!: prefix turns it into a design blocker](docs/images/composer.png)
 

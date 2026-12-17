@@ -63,7 +63,8 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
       "selector": "#main > section:nth-of-type(2) > dl", "tag": "dl", "role": "Key figures",
       "label": "\"Total terms 360 …\"", "section": "Section \"…\"", "textSnippet": "first 90 chars",
       "rect": { "width": 1150, "height": 105 }, "viewport": { "width": 1440, "height": 900 },
-      "position": { "xPct": 49.8, "yDoc": 436 }, "context": { "theme": "dark" }
+      "position": { "xPct": 49.8, "yDoc": 436 }, "context": { "theme": "dark" },
+      "also": [{ "selector": "…", "tag": "button", "role": "Button", "label": "…", "textSnippet": "…" }] // optional: more elements, same page
     } | { "kind": "screen", "route": "…", "viewport": {…}, "position": {…} }
       | { "kind": "figma", "fileKey": "…", "nodeId": "1:23", "frameId": "1:2", "nodeName": "…" },
     "createdAt": "ISO", "updatedAt": "ISO",
@@ -75,6 +76,8 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
 **Route** = path plus hash route (`#/…`); the query string is ignored for matching, the full address stays in `url`.
 
 **Opening a comment's page:** path + query + hash of `url` (host and port ignored, so a proxy and a dev server both work), else `route`. Deep link: add `pinpoint=<number>` or `pinpoint=<id>` to the query; the overlay removes the parameter, loads the comment's page if needed and selects it.
+
+**Several elements** (Shift+click in the overlay): `target` is the first, `also` lists the others on the same page (up to 20, same fields as an element target without `url`/`route`/`viewport`/`context`). The pin sits on the first; lines lead to all.
 
 **Finding an element again** after code changes: `selector` first, accepted only if the element's text still starts with `textSnippet`; otherwise the first element with the same `tag` whose text starts with the snippet; otherwise the stored `position` (pin shown dashed as "element not found").
 

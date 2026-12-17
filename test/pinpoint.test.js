@@ -186,6 +186,16 @@ test('notes: default file next to the store, --notes elsewhere, no silent overwr
   } finally { srv2.close(); }
 });
 
+test('one comment on several elements: target.also is kept, cleaned and exported', () => {
+  const s = emptyStore();
+  const c = createComment(s, { text: 'D: gleicher Abstand', target: { kind: 'element', route: '/', selector: 'h1', tag: 'h1', also: [{ selector: 'h2', tag: 'h2', label: 'Sub', evil: 1 }, { tag: 'p' }, null] } });
+  assert.deepEqual(c.target.also, [{ selector: 'h2', tag: 'h2', label: 'Sub' }]);
+  assert.equal(createComment(s, { text: 'x', target: { kind: 'screen', route: '/', also: [{ selector: 'h2' }] } }).target.also, undefined);
+  const md = renderMarkdown(s, { lang: 'de' });
+  assert.match(md, /\+ 1 weitere/);
+  assert.match(md, /\*\*Außerdem:\*\* h2 Sub \(`h2`\)/);
+});
+
 test('cli add creates an AI finding on an element, list exports it', async () => {
   const { execFileSync } = await import('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));

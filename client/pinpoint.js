@@ -14,7 +14,7 @@ const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=
 
 const UI = {
   en: {
-    comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Esc to leave',
+    comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Shift+click for several, Esc to leave',
     placeholder: 'What should change? Prefix optional: D: … · C!: … · ?: …', screen: 'Whole screen',
     save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: '✓ Resolve', reopen: 'Reopen',
     show: 'Go to element', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?',
@@ -28,12 +28,14 @@ const UI = {
     agentIdle: (a) => `${a} ready`, agentWorking: (a, n) => `${a} is working on #${n}`, agentBusy: (a) => `${a} is working`, agentWaiting: (a) => `${a} is waiting for you`,
     queue: (n) => `${n} waiting`, questions: (n) => `${n} question${n === 1 ? '' : 's'} for you`, review: (n) => `${n} to check`,
     older: (n) => `${n} earlier ${n === 1 ? 'entry' : 'entries'}`, fewer: 'Show fewer', edit: 'Edit', fold: 'Collapse', unfold: 'Expand', closeBox: 'Close box', moveBox: 'Drag to move',
+    more: (n) => `+ ${n} more`,
+    newComment: 'New comment (Alt+C)', newNote: 'New note', openRail: 'Open comments',
     notes: 'Notes', notesPh: 'Ideas, notes, things for later … – saved automatically to the file below; the agent reads them from there.',
     notesSaved: 'Saved', notesSaving: 'Saving …', notesUnsaved: 'Not saved yet', notesOffline: 'Not saved – server not reachable',
     notesConflict: 'The file was changed elsewhere (e.g. by the agent) while you were typing.', notesTake: 'Load theirs (drop my change)', notesKeep: 'Keep mine (overwrite)',
   },
   de: {
-    comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Esc beendet',
+    comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Shift+Klick für mehrere, Esc beendet',
     placeholder: 'Was soll sich ändern? Präfix optional: D: … · C!: … · ?: …', screen: 'Ganzer Screen',
     save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: '✓ Erledigt', reopen: 'Wieder öffnen',
     show: 'Zum Element', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?',
@@ -47,6 +49,8 @@ const UI = {
     agentIdle: (a) => `${a} bereit`, agentWorking: (a, n) => `${a} arbeitet an #${n}`, agentBusy: (a) => `${a} arbeitet`, agentWaiting: (a) => `${a} wartet auf dich`,
     queue: (n) => `${n} in der Warteschlange`, questions: (n) => `${n} Rückfrage${n === 1 ? '' : 'n'} an dich`, review: (n) => `${n} zu prüfen`,
     older: (n) => `${n} frühere${n === 1 ? 'r Eintrag' : ' Einträge'}`, fewer: 'Weniger anzeigen', edit: 'Bearbeiten', fold: 'Einklappen', unfold: 'Aufklappen', closeBox: 'Box schließen', moveBox: 'Ziehen zum Verschieben',
+    more: (n) => `+ ${n} weitere`,
+    newComment: 'Neuer Kommentar (Alt+C)', newNote: 'Neue Notiz', openRail: 'Kommentare öffnen',
     notes: 'Notizen', notesPh: 'Ideen, Notizen, Dinge für später … – wird automatisch in die Datei unten gespeichert; der Agent liest sie von dort.',
     notesSaved: 'Gespeichert', notesSaving: 'Speichert …', notesUnsaved: 'Noch nicht gespeichert', notesOffline: 'Nicht gespeichert – Server nicht erreichbar',
     notesConflict: 'Die Datei wurde woanders geändert (z. B. vom Agenten), während du getippt hast.', notesTake: 'Deren Fassung laden (meine verwerfen)', notesKeep: 'Meine behalten (überschreiben)',
@@ -70,6 +74,16 @@ const PENCIL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="tru
 // Cursor in comment mode: "add_comment" from Google Material Symbols (Apache 2.0), white halo for any background; hotspot at the tail.
 const ADD_COMMENT = 'M440-400h80v-120h120v-80H520v-120h-80v120H320v80h120v120ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Z'; // filled; the plus is a cut-out
 const BLUE = '#2563eb';
+// More Material Symbols (Apache 2.0): sparkle for the agent, note, panel.
+const SPARKLE = 'm760-600-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110Zm0 560-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 110ZM360-160 260-380 40-480l220-100 100-220 100 220 220 100-220 100-100 220Z';
+const NOTE = 'M160-400v-80h280v80H160Zm0-160v-80h440v80H160Zm0-160v-80h440v80H160Zm360 560v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37q8 9 12.5 20t4.5 22q0 11-4 22.5T863-380L643-160H520Zm263-224 37-39-37-37-38 38 38 38Z';
+const PANEL_RIGHT = 'M460-320v-320L300-480l160 160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm440-80h120v-560H640v560Zm-80 0v-560H200v560h360Zm80 0h120-120Z';
+const PANEL_LEFT = 'M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z';
+const icon = (d, size = 20) => `<svg viewBox="0 -960 960 960" width="${size}" height="${size}" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
+/** A pin: the add-comment speech bubble (tail bottom left, pointing at the element), w × h body + tail. */
+function bubble(w, h, tail = 6, r = 5) {
+  return `M${r},0 H${w - r} Q${w},0 ${w},${r} V${h - r} Q${w},${h} ${w - r},${h} H${tail + 2} L0,${h + tail} V${r} Q0,0 ${r},0 Z`;
+}
 const ADD_COMMENT_ICON = `<svg viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true"><path d="${ADD_COMMENT}" fill="currentColor"/></svg>`;
 const BUBBLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-40 -1000 1040 1040"><path d="${ADD_COMMENT}" fill="#fff" stroke="#fff" stroke-width="90" stroke-linejoin="round"/><path d="${ADD_COMMENT}" fill="${BLUE}"/></svg>`)}") 3 25, crosshair`;
 const THREAD_TAIL = 3; // entries shown per thread (comment + replies); older ones fold away
@@ -131,6 +145,7 @@ class PinpointOverlay extends HTMLElement {
     this.floats = new Map(); // comment boxes outside the panel, opened from their pin
     try { for (const [id, f] of Object.entries(JSON.parse(localStorage.getItem(FLOATS_KEY) || '{}'))) this.floats.set(id, f); } catch {}
     this.zTop = 1;
+    this.picked = []; // elements collected with Shift+click before the composer opens
     let prefs = {};
     try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch {}
     this.dockPref = prefs.dock === 'left' ? 'left' : 'right'; // chosen with the dock button
@@ -158,14 +173,18 @@ class PinpointOverlay extends HTMLElement {
     this.t = UI[this.lang];
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>${STYLES}</style>
-      <div class="layer"><div class="hl" hidden></div><div class="pins"></div></div><svg class="links" aria-hidden="true"></svg>
+      <div class="layer"><div class="hl" hidden></div><svg class="marks" aria-hidden="true"></svg><div class="pins"></div></div><svg class="links" aria-hidden="true"></svg>
       <div class="banner" hidden></div>
       <div class="floats"></div>
       <div class="composer" hidden></div>
       <aside class="panel" hidden></aside>
-      <button class="fab" title="${esc(this.t.mode)}" aria-label="${esc(this.t.comments)}">${ADD_COMMENT_ICON}<span class="count">0</span></button>`;
+      <div class="fab" role="toolbar" aria-label="pinpoint">
+        <button type="button" class="fb spark off" data-a="fab-status">${icon(SPARKLE, 18)}<span class="badge-n" hidden></span></button>
+        <button type="button" class="fb main" data-a="fab-comment" title="${esc(this.t.newComment)}" aria-label="${esc(this.t.newComment)}">${ADD_COMMENT_ICON}</button>
+        <button type="button" class="fb" data-a="fab-note" title="${esc(this.t.newNote)}" aria-label="${esc(this.t.newNote)}">${icon(NOTE)}</button>
+        <button type="button" class="fb rail" data-a="fab-rail" title="${esc(this.t.openRail)}" aria-label="${esc(this.t.openRail)}">${icon(PANEL_RIGHT)}<span class="count">0</span></button>
+      </div>`;
     this.$ = (s) => this.root.querySelector(s);
-    this.$('.fab').addEventListener('click', (e) => { e.stopPropagation(); this.togglePanel(); });
     this.root.addEventListener('click', (e) => this.onAction(e));
     this.root.addEventListener('mouseover', (e) => this.onPinHover(e));
     this.root.addEventListener('input', (e) => this.onInput(e));
@@ -226,7 +245,7 @@ class PinpointOverlay extends HTMLElement {
       const agentChanged = agentKey !== this.agentKey;
       this.agent = data.agent || null;
       this.agentKey = agentKey;
-      if (data.updatedAt === this.updatedAt) { if (agentChanged) this.renderStatus(); return; } // status only: keep typed replies
+      if (data.updatedAt === this.updatedAt) { if (agentChanged) { this.renderStatus(); this.renderFab(); } return; } // status only: keep typed replies
       this.updatedAt = data.updatedAt;
       this.comments = data.comments || [];
       this.renderAll();
@@ -364,24 +383,48 @@ class PinpointOverlay extends HTMLElement {
       document.head.appendChild(st);
     }
     document.documentElement.classList.toggle('pinpoint-mode', on);
-    this.$('.fab').classList.toggle('on', on);
-    if (!on) this.highlight(null);
+    this.$('.fab .main').classList.toggle('on', on);
+    if (!on) { this.highlight(null); if (this.picked.length) { this.picked = []; this.renderLinks(); } }
     if (on) this.banner(this.t.mode);
   }
 
   onMove(e) {
-    if (!this.mode || this.compose) return;
+    if (!this.mode || (this.compose && !e.shiftKey)) return;
     this.highlight(this.pickAt(e.clientX, e.clientY));
   }
 
   onPick(e) {
-    if (!this.mode || this.compose) return;
+    if (!this.mode || (this.compose && !e.shiftKey)) return;
     if (e.composedPath().includes(this)) return;
     e.preventDefault();
     e.stopPropagation();
     const el = this.pickAt(e.clientX, e.clientY);
     if (!el) return;
-    this.openComposer(el, e.clientX, e.clientY);
+    const toggle = (list) => (list.includes(el) ? list.filter((x) => x !== el) : [...list, el]);
+    if (this.compose) { // Shift+click while writing: add or remove an element
+      if (el !== this.compose.el) { this.compose.also = toggle(this.compose.also); this.renderWho(); this.renderLinks(); }
+      return;
+    }
+    if (e.shiftKey) { this.picked = toggle(this.picked); this.renderLinks(); return; }
+    const all = [...this.picked.filter((x) => x !== el && x.isConnected), el];
+    this.picked = [];
+    const first = all[0];
+    const r = first.getBoundingClientRect();
+    this.openComposer(first, first === el ? e.clientX : r.left + r.width / 2, first === el ? e.clientY : r.top + r.height / 2, all.slice(1));
+  }
+
+  /** Composer header: the element, and how many more the comment is about. */
+  renderWho() {
+    const c = this.compose, who = this.$('.composer .who');
+    if (!c || !who) return;
+    who.textContent = `${c.target.role} · ${c.target.label}${c.also.length ? ` ${this.t.more(c.also.length)}` : ''}`;
+  }
+
+  /** The elements a comment is about: its target and any `also` (same page). */
+  elementsOf(c) {
+    const g = c?.target;
+    if (!g || g.kind !== 'element') return [];
+    return [g, ...(g.also || []).map((a) => ({ kind: 'element', route: g.route, ...a }))].map((t) => this.resolve(t)).filter(Boolean);
   }
 
   highlight(el) {
@@ -392,17 +435,18 @@ class PinpointOverlay extends HTMLElement {
     hl.hidden = false;
   }
 
-  openComposer(el, x, y) {
-    this.compose = { el, target: this.targetFor(el, x, y), type: null, blocker: false, screen: false };
+  openComposer(el, x, y, also = []) {
+    this.compose = { el, target: this.targetFor(el, x, y), type: null, blocker: false, screen: false, also };
     this.highlight(el);
     const c = this.$('.composer');
     c.innerHTML = `
-      <div class="who">${esc(this.compose.target.role)} · ${esc(this.compose.target.label)}</div>
+      <div class="who"></div>
       <div class="typepick"><input class="chip" role="combobox" aria-label="${esc(this.t.pick)}" aria-expanded="false" aria-controls="pp-types" autocomplete="off" spellcheck="false"><ul class="menu" id="pp-types" role="listbox" hidden></ul></div>
       <textarea rows="4" placeholder="${esc(this.t.placeholder)}"></textarea>
       <div class="checks"><label class="row"><input type="checkbox" data-f="blocker"> ${esc(this.t.blocker)}</label>
         <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label></div>
       <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>`;
+    this.renderWho();
     c.hidden = false;
     const pos = this.besideRect(el.getBoundingClientRect(), c.offsetWidth || 340, c.offsetHeight || 240, x, y);
     c.style.left = `${pos.left}px`;
@@ -527,6 +571,7 @@ class PinpointOverlay extends HTMLElement {
 
   closeComposer() {
     this.compose = null;
+    this.picked = [];
     this.typeMenu = null;
     this.newTypes = [];
     this.$('.composer').hidden = true;
@@ -539,7 +584,9 @@ class PinpointOverlay extends HTMLElement {
     if (!c) return;
     const text = this.$('.composer textarea').value.trim();
     if (!text) return;
-    const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, textSnippet: undefined, rect: undefined } : c.target;
+    const extra = (el) => { const r = el.getBoundingClientRect(); const { selector, tag, role, label: lbl, section, textSnippet, rect, position } = this.targetFor(el, r.left + r.width / 2, r.top + r.height / 2); return { selector, tag, role, label: lbl, section, textSnippet, rect, position }; };
+    const also = c.also.filter((el) => el.isConnected).map(extra);
+    const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, textSnippet: undefined, rect: undefined } : { ...c.target, ...(also.length ? { also } : {}) };
     const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web', draft: this.collect });
     if (created) { this.closeComposer(); this.selected = created.id; this.renderAll(); }
   }
@@ -598,6 +645,9 @@ class PinpointOverlay extends HTMLElement {
     else if (a === 'close') this.togglePanel(false);
     else if (a === 'mode') this.setMode(!this.mode);
     else if (a === 'view') { this.setView(btn.dataset.v); }
+    else if (a === 'fab-comment') this.setMode(!this.mode);
+    else if (a === 'fab-note') this.openNote();
+    else if (a === 'fab-rail' || a === 'fab-status') { this.view = 'comments'; this.savePrefs(); this.togglePanel(true); }
     else if (a === 'notes-take') { this.notes.conflict = null; this.notes.dirty = false; this.loadNotes({ force: true }); }
     else if (a === 'notes-keep') { const c = this.notes.conflict; this.notes.conflict = null; if (c) this.notes.version = c.version; this.saveNotes(); }
     else if (a === 'pin') { this.selected = id; if (this.floats.has(id)) this.closeFloat(id); else this.openFloat(id); }
@@ -745,6 +795,7 @@ class PinpointOverlay extends HTMLElement {
     this.renderPins();
     this.renderPanel();
     this.renderFloats();
+    this.renderFab();
     this.renderLinks();
   }
 
@@ -783,7 +834,12 @@ class PinpointOverlay extends HTMLElement {
       else if (c.target.position) { x = c.target.position.xPct / 100 * innerWidth; y = c.target.position.yDoc - scrollY; }
       else continue;
       if (y < -30 || y > innerHeight + 30) continue;
-      pins.push(`<button class="pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}${c.draft ? ' draft' : ''}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - 32))}px;top:${Math.max(4, y)}px;--c:${typeColor(c.type)}" title="#${c.number} ${esc(c.text.slice(0, 80))}">${c.number}${c.blocker ? '!' : ''}</button>`);
+      const label = `${c.number}${c.blocker ? '!' : ''}`;
+      const w = Math.max(22, 10 + label.length * 7.5), h = 20, color = typeColor(c.type);
+      const fill = c.status === 'implemented' ? `url(#pp-done-${c.number})` : color;
+      const done = c.status === 'implemented' ? `<defs><pattern id="pp-done-${c.number}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${color}"/><rect width="4" height="8" fill="#16a34a"/></pattern></defs>` : '';
+      const cls = `pin${c.id === this.selected ? ' sel' : ''}${el || c.target.kind === 'screen' ? '' : ' lost'}${c.status === 'implemented' ? ' done' : ''}${c.draft ? ' draft' : ''}${this.floats.has(c.id) ? ' open' : ''}`;
+      pins.push(`<button class="${cls}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - w - 8))}px;top:${Math.max(4, y)}px;width:${w + 4}px;--c:${color}" title="#${c.number} ${esc(c.text.slice(0, 80))}"><svg width="${w + 4}" height="${h + 10}" viewBox="-2 -2 ${w + 4} ${h + 10}" aria-hidden="true">${done}<path d="${bubble(w, h)}" fill="${fill}"/></svg><span>${esc(label)}</span></button>`);
     }
     this.$('.pins').innerHTML = pins.join('');
     this.renderLinks();
@@ -793,14 +849,17 @@ class PinpointOverlay extends HTMLElement {
   renderLinks() {
     const svg = this.$('.links');
     if (!svg) return;
-    const out = [];
-    const box = (r, color) => out.push(`<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="5" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5 4"/>`);
+    const out = [], marks = [];
+    const box = (r, color) => marks.push(`<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="5" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5 4"/>`);
+    for (const el of this.picked) if (el.isConnected) box(el.getBoundingClientRect(), BLUE);
     if (this.compose && !this.compose.screen && this.compose.el?.isConnected) {
       const color = typeColor(this.compose.type || 'design');
       const from = this.$('.composer').getBoundingClientRect();
-      const to = this.contentRect(this.compose.el);
-      const d = connector(from, to);
-      if (d) out.push(link(d, color));
+      for (const el of [this.compose.el, ...this.compose.also.filter((x) => x.isConnected)]) {
+        if (el !== this.compose.el) box(el.getBoundingClientRect(), color);
+        const d = connector(from, this.contentRect(el));
+        if (d) out.push(link(d, color));
+      }
     } else if (this.panelOpen && this.selected) {
       const c = this.comments.find((x) => x.id === this.selected);
       const card = this.root.querySelector('.card.sel');
@@ -812,6 +871,13 @@ class PinpointOverlay extends HTMLElement {
         const el = this.resolve(c.target);
         const er = el && this.contentRect(el);
         const target = er && er.bottom > 0 && er.top < innerHeight ? er : this.root.querySelector('.pin.sel')?.getBoundingClientRect();
+        for (const ex of this.elementsOf(c).slice(1)) { // further elements of the same comment
+          const xr = this.contentRect(ex);
+          if (bottom - top <= 24 || xr.bottom < 0 || xr.top > innerHeight) continue;
+          box(xr, color);
+          const dx = connector({ left: cr.left, right: cr.right, top, bottom, width: cr.width, height: bottom - top }, xr);
+          if (dx) out.push(link(dx, color));
+        }
         if (bottom - top > 24 && target) {
           if (er && target === er) box(er, color);
           const from = { left: cr.left, right: cr.right, top, bottom, width: cr.width, height: bottom - top }; // visible part of the card
@@ -822,13 +888,16 @@ class PinpointOverlay extends HTMLElement {
     }
     for (const b of this.root.querySelectorAll('.float')) {
       const c = this.comments.find((x) => x.id === b.dataset.fid);
-      const el = c && this.resolve(c.target);
-      const er = el && this.contentRect(el);
-      if (!er || er.bottom < 0 || er.top > innerHeight) continue;
-      const d = connector(b.getBoundingClientRect(), er);
-      if (d) out.push(link(d, typeColor(c.type)));
+      this.elementsOf(c).forEach((el, i) => {
+        const er = this.contentRect(el);
+        if (er.bottom < 0 || er.top > innerHeight) return;
+        if (i) box(er, typeColor(c.type));
+        const d = connector(b.getBoundingClientRect(), er);
+        if (d) out.push(link(d, typeColor(c.type)));
+      });
     }
     svg.innerHTML = out.join('');
+    this.$('.marks').innerHTML = marks.join(''); // element frames sit below panel and boxes, lines above
   }
 
   // ---------- floating boxes (a thread outside the panel, opened from its pin) ----------
@@ -921,6 +990,21 @@ class PinpointOverlay extends HTMLElement {
     this.savePrefs();
     this.renderPanel();
     if (this.view === 'notes') this.loadNotes({ force: true }).then(() => this.$('.notes textarea')?.focus());
+  }
+
+  /** "New note" in the button bar: notes tab, a fresh "- " line at the end, caret there (saved once you type). */
+  async openNote() {
+    if (this.view !== 'notes') { this.view = 'notes'; this.savePrefs(); }
+    this.panelOpen = true;
+    this.renderAll();
+    if (!this.notes.dirty) await this.loadNotes({ force: true });
+    const ta = this.$('.notes textarea');
+    if (!ta) return;
+    const v = ta.value;
+    if (!/(^|\n)- $/.test(v)) ta.value = v + (!v || v.endsWith('\n') ? '' : '\n') + '- ';
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.scrollTop = ta.scrollHeight;
   }
 
   async loadNotes({ force = false } = {}) {
@@ -1026,7 +1110,7 @@ class PinpointOverlay extends HTMLElement {
   /** One thread as a card: in the panel, or inside a floating box (box = its state). */
   cardHtml(c, route = currentRoute(), box = null) {
     const t = this.t;
-    const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}`).trim();
+    const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}${c.target?.also?.length ? ` ${t.more(c.target.also.length)}` : ''}`).trim();
     const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
     const mini = (c) => `<article class="card mini${c.draft ? ' draft' : ''}" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}"${box ? ` title="${esc(t.unfold)}"` : ''}>
       <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">✕</button>` : ''}</article>`;
@@ -1060,10 +1144,23 @@ class PinpointOverlay extends HTMLElement {
       <div class="settle"><button type="button" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div></article>`;
   }
 
+  /** Button bar: sparkle = agent state (working, ready, waiting for you, not connected); badge = questions + things to check. */
+  renderFab() {
+    const sp = this.$('.fab .spark');
+    if (!sp) return;
+    const { state, line, counts, questions, review } = this.agentInfo();
+    const attention = questions + review;
+    sp.className = `fb spark ${state === 'waiting' || (state !== 'working' && questions) ? 'waiting' : state}`;
+    const tip = [line, counts].filter(Boolean).join(' · ');
+    sp.title = tip; sp.setAttribute('aria-label', tip);
+    const b = sp.querySelector('.badge-n');
+    b.hidden = !attention; b.textContent = String(attention);
+    this.$('.fab .rail').innerHTML = `${icon(this.dock === 'left' ? PANEL_LEFT : PANEL_RIGHT)}<span class="count">${this.$('.count')?.textContent || 0}</span>`;
+  }
+
   /** Agent line (live status from the agent), counts that need someone, and the round: collect toggle + send button. */
-  renderStatus() {
-    const el = this.panelOpen && this.$('.panel .status');
-    if (!el) return;
+  /** What the agent is doing and what waits for whom – for the panel's status line and the sparkle in the button bar. */
+  agentInfo() {
     const t = this.t;
     const a = this.agent && !this.agent.stale ? this.agent : null;
     const name = a?.name || 'Claude';
@@ -1084,7 +1181,15 @@ class PinpointOverlay extends HTMLElement {
     else { line = t.agentOff; state = 'off'; }
     const note = a?.note && state !== 'off' ? ` · ${a.note}` : '';
     const counts = [queue && t.queue(queue), questions && t.questions(questions), review && t.review(review)].filter(Boolean).join(' · ');
-    el.innerHTML = `<div class="agent ${state}"${state === 'off' ? ` title="${esc(t.agentOffHint)}"` : ''}><span class="dot${live ? ' live' : ''}"></span><span class="line">${esc(line + note)}</span></div>
+    return { state, line: line + note, live, counts, drafts, questions, review };
+  }
+
+  renderStatus() {
+    const el = this.panelOpen && this.$('.panel .status');
+    if (!el) return;
+    const t = this.t;
+    const { state, line, live, counts, drafts } = this.agentInfo();
+    el.innerHTML = `<div class="agent ${state}"${state === 'off' ? ` title="${esc(t.agentOffHint)}"` : ''}><span class="dot${live ? ' live' : ''}"></span><span class="line">${esc(line)}</span></div>
       ${counts ? `<div class="counts">${esc(counts)}</div>` : ''}
       <div class="round"><label class="row" title="${esc(t.collectHint)}"><input type="checkbox" data-f="collect"${this.collect ? ' checked' : ''}> ${esc(t.collect)}</label>
         <button type="button" class="primary" data-a="round"${drafts ? '' : ' disabled'}>${esc(drafts ? t.sendRound(drafts) : t.noDrafts)}</button></div>`;
@@ -1126,17 +1231,32 @@ button, select { cursor: pointer; border: 1px solid #cbd5e1; background: #fff; c
 button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.marks { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .links { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 2147483003; }
 .hl { position: fixed; border: 2px solid #2563eb; background: rgba(37,99,235,.08); border-radius: 4px; pointer-events: none; }
-.pin { position: fixed; pointer-events: auto; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px 13px 13px 2px; background: var(--c); color: #fff; border: 2px solid #fff; font-weight: 700; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
-.pin.sel { outline: 3px solid #0f172a; }
-.pin.lost { opacity: .6; border-style: dashed; }
-.pin.draft { border-style: dashed; opacity: .75; }
-.pin.done { background: repeating-linear-gradient(45deg, var(--c), var(--c) 4px, #16a34a 4px, #16a34a 8px); }
-.fab { position: fixed; right: 16px; bottom: 16px; z-index: 2147483001; display: flex; align-items: center; gap: 6px; border-radius: 22px; padding: 10px 14px; background: #2563eb; color: #fff; border: none; box-shadow: 0 2px 10px rgba(0,0,0,.3); font-weight: 600; }
-.fab:hover { background: #1d4ed8; }
-.fab svg { display: block; }
-.fab.on { background: #1e40af; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2563eb, 0 2px 10px rgba(0,0,0,.3); }
+.pin { position: fixed; pointer-events: auto; height: 30px; padding: 0; border: none; background: none; border-radius: 0; color: #fff; font-weight: 700; font-size: 12px; line-height: 1; }
+.pin svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.pin path { stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+.pin span { position: absolute; left: 2px; top: 2px; height: 20px; width: calc(100% - 4px); display: flex; align-items: center; justify-content: center; }
+.pin.sel path, .pin.open path { stroke: #0f172a; stroke-width: 2.5; }
+.pin.draft path { stroke-dasharray: 4 3; }
+.pin.draft svg { opacity: .8; }
+.pin.lost svg { opacity: .55; }
+.pin.lost path { stroke-dasharray: 2 2; }
+.pin:focus-visible { outline: none; }
+.pin:focus-visible path { stroke: #2563eb; stroke-width: 3; }
+.fab { position: fixed; right: 16px; bottom: 16px; z-index: 2147483001; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 26px; background: #2563eb; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.fb { display: flex; align-items: center; gap: 5px; height: 40px; min-width: 40px; justify-content: center; padding: 0 9px; border: none; border-radius: 20px; background: none; color: #fff; font-weight: 700; }
+.fb:hover { background: #1d4ed8; }
+.fb svg { display: block; flex: none; }
+.fb.main.on { background: #1e40af; box-shadow: inset 0 0 0 2px #fff; }
+.fb.spark { position: relative; min-width: 34px; width: 34px; height: 34px; padding: 0; margin: 0 2px; background: #fff; color: #94a3b8; }
+.fb.spark:hover { background: #eff6ff; }
+.fb.spark.idle { color: #16a34a; }
+.fb.spark.working { color: #7c3aed; }
+.fb.spark.working svg { animation: pp-pulse 1.2s ease-in-out infinite; }
+.fb.spark.waiting { color: #d97706; }
+.badge-n { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d97706; color: #fff; font-size: 10px; line-height: 16px; border: 1.5px solid #fff; }
 .banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 2147483002; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
 .composer { position: fixed; z-index: 2147483002; width: 340px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; gap: 8px; }
 .who { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

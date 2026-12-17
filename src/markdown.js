@@ -6,14 +6,14 @@ const T = {
   en: {
     title: 'Comments – export', comments: 'Comments', blockers: 'Blockers', byAi: 'by AI', open: 'open',
     cols: '| # | ID | Prefix | Type | Status | Element | Author | Date | Replies | Excerpt |',
-    element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', selector: 'Selector',
+    element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', selector: 'Selector', also: 'Also', more: (n) => `+ ${n} more`,
     snippet: 'Text', page: 'Page', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
     none: '_No comments._', figma: 'Figma node', comment: 'Comment', draft: 'draft',
   },
   de: {
     title: 'Kommentare – Export', comments: 'Kommentare', blockers: 'Blocker', byAi: 'von KI', open: 'offen',
     cols: '| # | ID | Präfix | Typ | Status | Element | Autor | Datum | Antworten | Kurztext |',
-    element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', selector: 'Selektor',
+    element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', selector: 'Selektor', also: 'Außerdem', more: (n) => `+ ${n} weitere`,
     snippet: 'Text', page: 'Seite', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
     none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar', draft: 'Entwurf',
   },
@@ -38,7 +38,7 @@ export function elementOf(c, t) {
   if (g.kind === 'figma') return `${g.nodeName || t.figma} (\`${g.nodeId || '?'}\`)`;
   const where = g.route ? `\`${g.route}\`` : '';
   if (g.kind === 'screen') return `${t.screen} ${where}`.trim();
-  return `${g.role || g.tag || ''} ${g.label || ''} ${where}`.replace(/\s+/g, ' ').trim();
+  return `${g.role || g.tag || ''} ${g.label || ''}${g.also?.length ? ` ${t.more(g.also.length)}` : ''} ${where}`.replace(/\s+/g, ' ').trim();
 }
 
 /** Link that opens the commented page with this comment selected (needs pinpoint running at that address). */
@@ -79,6 +79,7 @@ export function renderMarkdown(store, { lang = 'en', comments } = {}) {
     if (link) out.push(`- **${t.page}:** [${String(g.pageTitle || g.route || link).replace(/[[\]]/g, '')}](${link})`);
     if (g.section) out.push(`- **${t.section}:** ${g.section}`);
     if (g.selector) out.push(`- **${t.selector}:** \`${g.selector}\``);
+    for (const a of g.also || []) out.push(`- **${t.also}:** ${`${a.role || a.tag || ''} ${a.label || ''}`.replace(/\s+/g, ' ').trim()} (\`${a.selector}\`)`);
     if (g.textSnippet) out.push(`- **${t.snippet}:** „${g.textSnippet}“`);
     if (g.viewport) out.push(`- **${t.viewport}:** ${g.viewport.width}×${g.viewport.height} px${g.context ? ` · ${t.context}: ${Object.entries(g.context).map(([k, v]) => `${k}=${v}`).join(', ')}` : ''}`);
     out.push(`- **${t.authorDate}:** ${c.author || (c.origin === 'ai' ? t.agent : t.human)} · ${fmtDate(c.createdAt, lang)}`, '');

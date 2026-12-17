@@ -175,6 +175,15 @@ function sanitizeTarget(t) {
     ...pick(t, ['url', 'route', 'pageTitle', 'selector', 'tag', 'role', 'label', 'section', 'textSnippet', 'rect', 'viewport', 'position', 'context']),
   };
   for (const k of ['label', 'section', 'textSnippet', 'pageTitle']) if (typeof out[k] === 'string') out[k] = out[k].slice(0, 200);
+  // More elements on the same page that the comment is about (Shift+click); the pin stays on the first.
+  if (out.kind === 'element' && Array.isArray(t.also) && t.also.length) {
+    out.also = t.also.filter((a) => a && typeof a === 'object' && a.selector).slice(0, 20).map((a) => {
+      const o = pick(a, ['selector', 'tag', 'role', 'label', 'section', 'textSnippet', 'rect', 'position']);
+      for (const k of ['label', 'section', 'textSnippet']) if (typeof o[k] === 'string') o[k] = o[k].slice(0, 200);
+      return o;
+    });
+    if (!out.also.length) delete out.also;
+  }
   return out;
 }
 
