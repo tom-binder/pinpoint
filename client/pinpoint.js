@@ -8,7 +8,7 @@ const NOTES_API = '/__pinpoint/api/notes';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
-const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes' }
+const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes', floating, rail: { x, y, h } }
 const FLOATS_KEY = 'pinpoint:floats'; // { [comment id]: { x, y, w, h, folded } } – comment boxes opened from their pin
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
@@ -28,7 +28,7 @@ const UI = {
     agentIdle: (a) => `${a} ready`, agentWorking: (a, n) => `${a} is working on #${n}`, agentBusy: (a) => `${a} is working`, agentWaiting: (a) => `${a} is waiting for you`,
     queue: (n) => `${n} waiting`, questions: (n) => `${n} question${n === 1 ? '' : 's'} for you`, review: (n) => `${n} to check`,
     older: (n) => `${n} earlier ${n === 1 ? 'entry' : 'entries'}`, fewer: 'Show fewer', edit: 'Edit', fold: 'Collapse', unfold: 'Expand', closeBox: 'Close box', moveBox: 'Drag to move',
-    more: (n) => `+ ${n} more`,
+    more: (n) => `+ ${n} more`, unlink: 'Detach from the group (or drag with Alt)', undock: 'Float the panel (or drag its header)', dockSide: 'Dock to the nearest side (or drag to a screen edge)',
     newComment: 'New comment (Alt+C)', newNote: 'New note', openRail: 'Open comments',
     notes: 'Notes', notesPh: 'Ideas, notes, things for later … – saved automatically to the file below; the agent reads them from there.',
     notesSaved: 'Saved', notesSaving: 'Saving …', notesUnsaved: 'Not saved yet', notesOffline: 'Not saved – server not reachable',
@@ -49,7 +49,7 @@ const UI = {
     agentIdle: (a) => `${a} bereit`, agentWorking: (a, n) => `${a} arbeitet an #${n}`, agentBusy: (a) => `${a} arbeitet`, agentWaiting: (a) => `${a} wartet auf dich`,
     queue: (n) => `${n} in der Warteschlange`, questions: (n) => `${n} Rückfrage${n === 1 ? '' : 'n'} an dich`, review: (n) => `${n} zu prüfen`,
     older: (n) => `${n} frühere${n === 1 ? 'r Eintrag' : ' Einträge'}`, fewer: 'Weniger anzeigen', edit: 'Bearbeiten', fold: 'Einklappen', unfold: 'Aufklappen', closeBox: 'Box schließen', moveBox: 'Ziehen zum Verschieben',
-    more: (n) => `+ ${n} weitere`,
+    more: (n) => `+ ${n} weitere`, unlink: 'Aus der Gruppe lösen (oder mit Alt ziehen)', undock: 'Panel lösen, frei schwebend (oder am Kopf wegziehen)', dockSide: 'An den nächsten Rand andocken (oder an einen Bildschirmrand ziehen)',
     newComment: 'Neuer Kommentar (Alt+C)', newNote: 'Neue Notiz', openRail: 'Kommentare öffnen',
     notes: 'Notizen', notesPh: 'Ideen, Notizen, Dinge für später … – wird automatisch in die Datei unten gespeichert; der Agent liest sie von dort.',
     notesSaved: 'Gespeichert', notesSaving: 'Speichert …', notesUnsaved: 'Noch nicht gespeichert', notesOffline: 'Nicht gespeichert – Server nicht erreichbar',
@@ -79,6 +79,9 @@ const SPARKLE = 'm760-600-50-110-110-50 110-50 50-110 50 110 110 50-110 50-50 11
 const NOTE = 'M160-400v-80h280v80H160Zm0-160v-80h440v80H160Zm0-160v-80h440v80H160Zm360 560v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37q8 9 12.5 20t4.5 22q0 11-4 22.5T863-380L643-160H520Zm263-224 37-39-37-37-38 38 38 38Z';
 const PANEL_RIGHT = 'M460-320v-320L300-480l160 160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm440-80h120v-560H640v560Zm-80 0v-560H200v560h360Zm80 0h120-120Z';
 const PANEL_LEFT = 'M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z';
+const LINK_OFF = 'm770-302-60-62q40-11 65-42.5t25-73.5q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 57-29.5 105T770-302ZM634-440l-80-80h86v80h-6ZM792-56 56-792l56-56 736 736-56 56ZM440-280H280q-83 0-141.5-58.5T80-480q0-69 42-123t108-71l74 74h-24q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h65l79 80H320Z';
+const UNDOCK = 'M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-480H160v480Zm0 0v-480 480Zm280-40h320v-240H440v240Zm80-80v-80h160v80H520Z';
+const SNAP = 12; // px: boxes and the panel stick together closer than this
 const icon = (d, size = 20) => `<svg viewBox="0 -960 960 960" width="${size}" height="${size}" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
 /** A pin: the add-comment speech bubble (tail bottom left, pointing at the element), w × h body + tail. */
 function bubble(w, h, tail = 6, r = 5) {
@@ -151,6 +154,8 @@ class PinpointOverlay extends HTMLElement {
     this.dockPref = prefs.dock === 'left' ? 'left' : 'right'; // chosen with the dock button
     this.dock = this.dockPref; // current side; may flip to keep a selected element visible
     this.width = Math.max(280, Math.min(Number(prefs.width) || 400, 720));
+    this.floating = !!prefs.floating; // panel as a free window instead of docked
+    this.rail = { x: 80, y: 60, h: Math.round(innerHeight * 0.7), ...(prefs.rail || {}) };
     this.compact = !!prefs.compact;
     this.collect = prefs.collect !== false; // new comments are drafts until the round is sent
     this.view = prefs.view === 'notes' ? 'notes' : 'comments'; // panel tab
@@ -164,7 +169,7 @@ class PinpointOverlay extends HTMLElement {
   }
 
   savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact, collect: this.collect, view: this.view })); } catch {}
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact, collect: this.collect, view: this.view, floating: this.floating, rail: this.rail })); } catch {}
   }
 
   connectedCallback() {
@@ -176,6 +181,7 @@ class PinpointOverlay extends HTMLElement {
       <div class="layer"><div class="hl" hidden></div><svg class="marks" aria-hidden="true"></svg><div class="pins"></div></div><svg class="links" aria-hidden="true"></svg>
       <div class="banner" hidden></div>
       <div class="floats"></div>
+      <div class="dockhint" hidden></div>
       <div class="composer" hidden></div>
       <aside class="panel" hidden></aside>
       <div class="fab" role="toolbar" aria-label="pinpoint">
@@ -206,11 +212,20 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('mousedown', (e) => { if (e.target.closest('.menu')) e.preventDefault(); }); // keep focus in the chip
     this.root.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.grip')) return this.startResize(e);
+      if (e.target.closest('.panel .rh')) return this.dragRail(e, e.target.closest('.rh').dataset.e);
+      if (e.target.closest('.panel .head') && !e.target.closest('button, select, a, input, textarea, [role="tab"]')) return this.dragRail(e, 'move');
       const box = e.target.closest('.float');
       if (!box) return;
       box.style.zIndex = String(++this.zTop);
       if (e.target.closest('.rh')) this.dragFloat(e, box, e.target.closest('.rh').dataset.e);
-      else if (e.target.closest('.float header, .float .mini') && !e.target.closest('button, select, a, input, textarea')) this.dragFloat(e, box, 'move');
+      else if (e.target.closest('.float header, .float .mini') && !e.target.closest('button, select, a, input, textarea')) this.dragFloat(e, box, 'move', e.altKey);
+    });
+    // Double-click on a box's or card's header folds it (a folded box opens with one click).
+    this.root.addEventListener('dblclick', (e) => {
+      if (Date.now() - (this.unfoldedAt || 0) < 600) return;
+      const head = e.target.closest('.card header');
+      if (!head || e.target.closest('button, select, a, input, textarea')) return;
+      this.onAction({ target: head.querySelector('[data-a="fold"]') });
     });
     addEventListener('keydown', (e) => this.onKey(e), true);
     addEventListener('mousemove', (e) => this.onMove(e), true);
@@ -460,8 +475,8 @@ class PinpointOverlay extends HTMLElement {
   besideRect(r, w, h, x, y) {
     const gap = 72, m = 8;
     // The open panel is off limits, so the composer never covers the thread list.
-    const lo = this.panelOpen && this.dock === 'left' ? this.panelWidth() : 0;
-    const hi = this.panelOpen && this.dock === 'right' ? innerWidth - this.panelWidth() : innerWidth;
+    const lo = this.panelOpen && !this.floating && this.dock === 'left' ? this.panelWidth() : 0;
+    const hi = this.panelOpen && !this.floating && this.dock === 'right' ? innerWidth - this.panelWidth() : innerWidth;
     const clampTop = (t) => Math.min(Math.max(m, t), innerHeight - h - m);
     const clampLeft = (l) => Math.min(Math.max(lo + m, l), hi - w - m);
     if (r.right + gap + w + m <= hi) return { left: r.right + gap, top: clampTop(r.top - 40) };
@@ -600,6 +615,7 @@ class PinpointOverlay extends HTMLElement {
       this.renderNotesState();
       return;
     }
+    if (e.target.matches('.card > textarea:not(.edit)')) e.target.closest('.card').classList.toggle('typing', !!e.target.value.trim());
     if (e.target.matches('.composer .chip') && this.typeMenu) {
       this.typeMenu = { q: e.target.value, i: 0 };
       this.renderTypeMenu();
@@ -664,7 +680,7 @@ class PinpointOverlay extends HTMLElement {
       this.editing = null;
       await this.call('PATCH', `${API}/${id}`, { text });
     }
-    else if (a === 'select' && btn.closest('.float')) { this.floats.get(id).folded = false; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
+    else if (a === 'select' && btn.closest('.float')) { this.unfoldedAt = Date.now(); this.floats.get(id).folded = false; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
     else if (a === 'select') {
       this.folded.delete(id);
       if (this.compact) this.unfolded.add(id);
@@ -673,6 +689,12 @@ class PinpointOverlay extends HTMLElement {
       else { this.selected = id; this.renderAll(); }
     }
     else if (a === 'dock') { this.dock = this.dockPref = this.dock === 'right' ? 'left' : 'right'; this.savePrefs(); this.renderAll(); }
+    else if (a === 'float') {
+      const r = this.$('.panel').getBoundingClientRect();
+      if (this.floating) this.dockTo(r.left + r.width / 2 < innerWidth / 2 ? 'left' : 'right');
+      else { this.rail = { x: Math.round(Math.max(8, r.left - 40)), y: 60, h: Math.round(Math.min(innerHeight - 120, innerHeight * 0.75)) }; this.floating = true; this.savePrefs(); this.renderAll(); }
+    }
+    else if (a === 'float-unlink') { this.unlink(id); }
     else if (a === 'round') this.call('POST', '/__pinpoint/api/round');
     else if (a === 'sendone') this.call('PATCH', `${API}/${id}`, { draft: false });
     else if (a === 'resolve') this.call('PATCH', `${API}/${id}`, { status: 'resolved' });
@@ -719,7 +741,7 @@ class PinpointOverlay extends HTMLElement {
 
   /** If the open panel covers the comment's element (or pin) and the other side is free, move the panel there. */
   keepVisible(c, quiet) {
-    if (!this.panelOpen || !c?.target || c.target.route !== currentRoute()) return;
+    if (!this.panelOpen || this.floating || !c?.target || c.target.route !== currentRoute()) return;
     const el = this.resolve(c.target);
     let r = el && this.contentRect(el);
     if (!r && c.target.position) { const x = c.target.position.xPct / 100 * innerWidth; r = { left: x - 16, right: x + 16 }; }
@@ -945,39 +967,170 @@ class PinpointOverlay extends HTMLElement {
       b.querySelector('header')?.setAttribute('title', this.t.moveBox);
       if (zs.get(id)) b.style.zIndex = zs.get(id);
       const ta = b.querySelector('.card > textarea:not(.edit)');
-      if (ta && typed.get(id)) ta.value = typed.get(id);
+      if (ta && typed.get(id)) { ta.value = typed.get(id); ta.closest('.card').classList.add('typing'); }
       const th = b.querySelector('.thread');
       if (th) th.scrollTop = th.scrollHeight - th.clientHeight - (scrolls.get(id) || 0); // stay at the newest entry
     }
   }
 
-  /** Move a box (edge = 'move') or resize it from an edge or corner (n, s, e, w, ne …). */
-  dragFloat(e, box, edge) {
+  /** Rects other boxes can stick to: boxes outside `skip` (a set of ids) and the panel. */
+  snapTargets(skip) {
+    const out = [];
+    for (const b of this.root.querySelectorAll('.float')) if (!skip.has(b.dataset.fid)) out.push({ id: b.dataset.fid, r: b.getBoundingClientRect() });
+    if (this.panelOpen) out.push({ id: 'rail', r: this.$('.panel').getBoundingClientRect() });
+    return out;
+  }
+
+  /** Shift a group's bounding rect B by (dx, dy) so it sticks to the nearest target edge; returns the corrected shift and the target. */
+  snap(B, dx, dy, targets) {
+    let hit = null, sx = 0, sy = 0, bx = SNAP, by = SNAP;
+    const b = { left: B.left + dx, right: B.right + dx, top: B.top + dy, bottom: B.bottom + dy };
+    for (const { id, r } of targets) {
+      const vo = b.top < r.bottom + SNAP && b.bottom > r.top - SNAP; // side by side possible
+      const ho = b.left < r.right + SNAP && b.right > r.left - SNAP; // stacked possible
+      const cand = [];
+      if (vo) cand.push(['x', r.right - b.left], ['x', r.left - b.right]);
+      if (ho) cand.push(['y', r.bottom - b.top], ['y', r.top - b.bottom]);
+      for (const [axis, d] of cand) {
+        if (axis === 'x' && Math.abs(d) < bx) { bx = Math.abs(d); sx = d; hit = id; }
+        if (axis === 'y' && Math.abs(d) < by) { by = Math.abs(d); sy = d; hit = id; }
+      }
+    }
+    if (hit) { // side by side: line up the tops; stacked: line up the left edges
+      const r = targets.find((x) => x.id === hit).r;
+      if (sx && !sy && Math.abs(b.top - r.top) < SNAP) sy = r.top - b.top;
+      if (sy && !sx && Math.abs(b.left - r.left) < SNAP) sx = r.left - b.left;
+    }
+    return { dx: dx + sx, dy: dy + sy, hit };
+  }
+
+  /** Ids of the boxes on this page that move together with this one. */
+  groupOf(id) {
+    const g = this.floats.get(id)?.group;
+    const here = [...this.root.querySelectorAll('.float')].map((b) => b.dataset.fid);
+    return g ? here.filter((x) => this.floats.get(x)?.group === g) : [id];
+  }
+
+  unlink(id) {
+    const f = this.floats.get(id);
+    if (!f?.group) return;
+    const g = f.group;
+    f.group = null;
+    const rest = [...this.floats.values()].filter((x) => x.group === g);
+    if (rest.length === 1 && g !== 'rail') rest[0].group = null; // a group of one is no group
+    this.saveFloats();
+    this.renderFloats();
+  }
+
+  /** Move a box with its group (edge = 'move'; Alt = leave the group first) or resize it from an edge or corner (n, s, e, w, ne …). */
+  dragFloat(e, box, edge, detach = false) {
     e.preventDefault();
-    const f = this.floats.get(box.dataset.fid);
+    const id = box.dataset.fid;
+    const f = this.floats.get(id);
     if (!f) return;
+    if (edge === 'move' && detach && f.group) this.unlink(id);
+    box = this.root.querySelector(`.float[data-fid="${id}"]`) || box;
     const r = box.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
+    const ids = edge === 'move' ? this.groupOf(id) : [id];
+    const starts = new Map(ids.map((x) => [x, this.root.querySelector(`.float[data-fid="${x}"]`).getBoundingClientRect()]));
+    const B = [...starts.values()].reduce((a, q) => ({ left: Math.min(a.left, q.left), top: Math.min(a.top, q.top), right: Math.max(a.right, q.right), bottom: Math.max(a.bottom, q.bottom) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+    const targets = edge === 'move' ? this.snapTargets(new Set(ids)) : [];
     const minW = 240, minH = 120;
+    let hit = null;
     const move = (ev) => {
-      const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      let dx = ev.clientX - start.x, dy = ev.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) this.dragged = true;
-      let { left, top, w, h } = start;
-      if (edge === 'move') { left += dx; top += dy; }
-      else {
+      if (edge === 'move') {
+        dx = Math.min(Math.max(dx, 60 - B.right), innerWidth - 60 - B.left); // keep a grabbable part on screen
+        dy = Math.min(Math.max(dy, -B.top), innerHeight - 30 - B.top);
+        if (ev.altKey) hit = null; else ({ dx, dy, hit } = this.snap(B, dx, dy, targets));
+        for (const [x, q] of starts) {
+          const g = this.floats.get(x), el = this.root.querySelector(`.float[data-fid="${x}"]`);
+          g.x = Math.round(q.left + dx); g.y = Math.round(q.top + dy);
+          el.style.left = `${g.x}px`; el.style.top = `${g.y}px`;
+        }
+      } else {
+        let { left, top, w, h } = start;
         if (edge.includes('e')) w = Math.max(minW, start.w + dx);
         if (edge.includes('w')) { w = Math.max(minW, start.w - dx); left = start.left + start.w - w; }
         if (edge.includes('s')) h = Math.max(minH, start.h + dy);
         if (edge.includes('n')) { h = Math.max(minH, start.h - dy); top = start.top + start.h - h; }
+        Object.assign(f, { x: Math.round(left), y: Math.round(top), w: Math.round(w) });
+        box.style.left = `${f.x}px`; box.style.top = `${f.y}px`; box.style.width = `${f.w}px`;
+        if (/[ns]/.test(edge) && !f.folded) { f.h = Math.round(h); box.style.height = `${f.h}px`; box.classList.add('sized'); }
       }
-      left = Math.min(Math.max(left, 8 - w + 60), innerWidth - 60); // keep a grabbable part on screen
-      top = Math.min(Math.max(top, 0), innerHeight - 30);
-      Object.assign(f, { x: Math.round(left), y: Math.round(top), w: Math.round(w) });
-      box.style.left = `${f.x}px`; box.style.top = `${f.y}px`; box.style.width = `${f.w}px`;
-      if (edge !== 'move' && /[ns]/.test(edge) && !f.folded) { f.h = Math.round(h); box.style.height = `${f.h}px`; box.classList.add('sized'); }
       this.renderLinks();
     };
-    const up = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); this.saveFloats(); setTimeout(() => { this.dragged = false; }, 0); };
+    const up = () => {
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true);
+      if (hit) { // stuck: join the target's group (the panel's group is 'rail')
+        const tg = hit === 'rail' ? 'rail' : this.floats.get(hit).group || `g${Date.now().toString(36)}`;
+        if (hit !== 'rail') this.floats.get(hit).group = tg;
+        for (const x of ids) this.floats.get(x).group = tg;
+        this.renderFloats();
+      }
+      this.saveFloats();
+      setTimeout(() => { this.dragged = false; }, 0);
+    };
+    addEventListener('pointermove', move, true);
+    addEventListener('pointerup', up, true);
+  }
+
+  // ---------- floating panel ----------
+  dockTo(side) {
+    this.floating = false;
+    this.dock = this.dockPref = side;
+    this.savePrefs();
+    this.$('.dockhint').hidden = true;
+    this.renderAll();
+  }
+
+  /** Drag the panel by its header (a docked panel comes loose after a short pull; at a screen edge it docks), or resize a floating one. */
+  dragRail(e, edge) {
+    if (edge !== 'move' && !this.floating) return;
+    e.preventDefault();
+    const p = this.$('.panel');
+    const r0 = p.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY };
+    const hint = this.$('.dockhint');
+    let loose = this.floating, side = null, base = { ...this.rail, w: this.width };
+    // boxes stuck to the panel ride along
+    const riders = () => [...this.root.querySelectorAll('.float')].filter((b) => this.floats.get(b.dataset.fid)?.group === 'rail').map((b) => [b, this.floats.get(b.dataset.fid), b.getBoundingClientRect()]);
+    let ride = this.floating ? riders() : [];
+    const move = (ev) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      if (!loose) {
+        if (Math.abs(dx) + Math.abs(dy) < 30) return;
+        loose = true; this.floating = true;
+        this.rail = { x: Math.round(r0.left), y: Math.round(r0.top + 40), h: Math.round(Math.min(innerHeight - 80, r0.height - 80)) };
+        base = { ...this.rail, w: this.width };
+        this.renderPanel();
+        ride = riders();
+      }
+      if (edge === 'move') {
+        this.rail.x = Math.round(Math.min(Math.max(base.x + dx, 40 - this.width), innerWidth - 40));
+        this.rail.y = Math.round(Math.min(Math.max(base.y + dy, 0), innerHeight - 40));
+        side = ev.clientX < 24 ? 'left' : ev.clientX > innerWidth - 24 ? 'right' : null;
+        hint.hidden = !side;
+        if (side) { hint.className = `dockhint ${side}`; hint.style.width = `${this.width}px`; }
+        for (const [b, g, q] of ride) { g.x = Math.round(q.left + this.rail.x - base.x); g.y = Math.round(q.top + this.rail.y - base.y); b.style.left = `${g.x}px`; b.style.top = `${g.y}px`; }
+      } else {
+        if (edge.includes('e')) this.width = Math.round(Math.max(280, Math.min(720, base.w + dx)));
+        if (edge.includes('w')) { this.width = Math.round(Math.max(280, Math.min(720, base.w - dx))); this.rail.x = base.x + base.w - this.width; }
+        if (edge.includes('s')) this.rail.h = Math.round(Math.max(200, base.h + dy));
+        if (edge.includes('n')) { this.rail.h = Math.round(Math.max(200, base.h - dy)); this.rail.y = base.y + base.h - this.rail.h; }
+      }
+      Object.assign(p.style, { left: `${this.rail.x}px`, top: `${this.rail.y}px`, width: `${this.width}px`, height: `${this.rail.h}px` });
+      this.renderLinks();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true);
+      hint.hidden = true;
+      if (side) return this.dockTo(side);
+      this.savePrefs(); this.saveFloats();
+      if (loose) this.renderPanel();
+    };
     addEventListener('pointermove', move, true);
     addEventListener('pointerup', up, true);
   }
@@ -1072,20 +1225,28 @@ class PinpointOverlay extends HTMLElement {
     p.hidden = !this.panelOpen;
     this.$('.fab').hidden = this.panelOpen; // the panel has its own close button
     if (!this.panelOpen) return;
-    p.classList.toggle('left', this.dock === 'left');
+    p.classList.toggle('left', !this.floating && this.dock === 'left');
+    p.classList.toggle('float', this.floating);
     p.style.width = `${this.width}px`;
+    Object.assign(p.style, this.floating
+      ? { left: `${this.rail.x}px`, top: `${this.rail.y}px`, height: `${Math.min(this.rail.h, innerHeight)}px` }
+      : { left: '', top: '', height: '' });
     const t = this.t;
+    const near = this.rail.x + this.width / 2 < innerWidth / 2 ? 'left' : 'right';
     const tabs = `<div class="tabs" role="tablist">${[['comments', t.comments], ['notes', t.notes]].map(([v, name]) => `<button type="button" role="tab" data-a="view" data-v="${v}" aria-selected="${this.view === v}">${esc(name)}</button>`).join('')}</div>`;
-    const tools = `<button type="button" class="icon" data-a="dock" title="${esc(t.dock)}" aria-label="${esc(t.dock)}">${this.dock === 'right' ? '⇤' : '⇥'}</button>
+    const handles = this.floating ? ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((e) => `<i class="rh" data-e="${e}"></i>`).join('') : '';
+    const floatBtn = `<button type="button" class="icon" data-a="float" title="${esc(this.floating ? t.dockSide : t.undock)}" aria-label="${esc(this.floating ? t.dockSide : t.undock)}">${icon(this.floating ? (near === 'left' ? PANEL_LEFT : PANEL_RIGHT) : UNDOCK, 16)}</button>`;
+    const tools = `${floatBtn}
         <button type="button" class="icon" data-a="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">✕</button>`;
     if (this.view === 'notes') {
-      if (p.querySelector('.notes textarea')) { p.querySelector('[data-a="dock"]').textContent = this.dock === 'right' ? '⇤' : '⇥'; return; } // keep the editor (focus, caret, undo)
-      p.innerHTML = `<div class="grip" title="${esc(t.resize)}"></div>
+      if (p.querySelector('.notes textarea') && !!p.querySelector('.rh') === this.floating) { p.querySelector('[data-a="float"]').outerHTML = floatBtn; return; } // keep the editor (focus, caret, undo)
+      const typed = p.querySelector('.notes textarea')?.value;
+      p.innerHTML = `${this.floating ? handles : `<div class="grip" title="${esc(t.resize)}"></div>`}
       <div class="head">${tabs}${tools}</div>
       <div class="notes"><div class="conflict" hidden></div>
         <textarea spellcheck="true" placeholder="${esc(t.notesPh)}" aria-label="${esc(t.notes)}"></textarea>
         <div class="nfoot"><span class="nstate"></span><code class="nfile"></code></div></div>`;
-      this.$('.notes textarea').value = this.notes.text;
+      this.$('.notes textarea').value = typed ?? this.notes.text;
       if (!this.notes.loaded) this.loadNotes({ force: true });
       this.renderNotesState();
       return;
@@ -1094,7 +1255,7 @@ class PinpointOverlay extends HTMLElement {
     const list = this.visible().filter((c) => !this.hereOnly || c.target?.route === route);
     const elsewhere = this.hereOnly ? this.visible().length - list.length : 0;
     const card = (c) => this.cardHtml(c, route);
-    p.innerHTML = `<div class="grip" title="${esc(t.resize)}"></div>
+    p.innerHTML = `${this.floating ? handles : `<div class="grip" title="${esc(t.resize)}"></div>`}
       <div class="head">${tabs}
         <select data-f="filter"><option value="open"${this.filter === 'open' ? ' selected' : ''}>${esc(t.filterOpen)}</option><option value="all"${this.filter === 'all' ? ' selected' : ''}>${esc(t.filterAll)}</option><option value="resolved"${this.filter === 'resolved' ? ' selected' : ''}>${esc(t.filterResolved)}</option></select>
         <button type="button" data-a="mode" class="${this.mode ? 'primary' : ''}">+ ${esc(t.comment)}</button>
@@ -1137,11 +1298,11 @@ class PinpointOverlay extends HTMLElement {
         <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
         ${editable && !editing ? `<button type="button" class="icon del" data-a="edit" title="${esc(t.edit)}" aria-label="${esc(t.edit)}">${PENCIL}</button>` : ''}
         <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : TRASH}</button>
-        <button type="button" class="icon del" data-a="fold" title="${esc(t.fold)}" aria-label="${esc(t.fold)}">▴</button>${isFloat ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">✕</button>` : ''}</header>
+        <button type="button" class="icon del" data-a="fold" title="${esc(t.fold)}" aria-label="${esc(t.fold)}">▴</button>${isFloat && box.group ? `<button type="button" class="icon del" data-a="float-unlink" title="${esc(t.unlink)}" aria-label="${esc(t.unlink)}">${icon(LINK_OFF, 14)}</button>` : ''}${isFloat ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">✕</button>` : ''}</header>
       <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
       ${isFloat ? `<div class="thread">${entries.join('')}</div>` : `${more}${entries.slice(hidden).join('')}`}
       <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
-      <div class="settle"><button type="button" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div></article>`;
+      <div class="settle"><button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div></article>`;
   }
 
   /** Button bar: sparkle = agent state (working, ready, waiting for you, not connected); badge = questions + things to check. */
@@ -1275,6 +1436,11 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 
 .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .panel { position: fixed; top: 0; right: 0; bottom: 0; max-width: 100vw; z-index: 2147483001; background: #f8fafc; border-left: 1px solid #cbd5e1; box-shadow: -4px 0 20px rgba(0,0,0,.15); display: flex; flex-direction: column; }
 .panel.left { right: auto; left: 0; border-left: none; border-right: 1px solid #cbd5e1; box-shadow: 4px 0 20px rgba(0,0,0,.15); }
+.panel.float { right: auto; bottom: auto; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.panel .head { cursor: grab; }
+.panel .head:active { cursor: grabbing; }
+.dockhint { position: fixed; top: 0; bottom: 0; z-index: 2147483000; background: rgba(37,99,235,.12); border: 2px dashed #2563eb; pointer-events: none; }
+.dockhint.left { left: 0; } .dockhint.right { right: 0; }
 .grip { position: absolute; top: 0; bottom: 0; left: -3px; width: 7px; cursor: ew-resize; z-index: 1; }
 .panel.left .grip { left: auto; right: -3px; }
 .grip:hover { background: rgba(37,99,235,.25); }
@@ -1324,7 +1490,10 @@ button.icon { padding: 3px 7px; line-height: 1; }
 .rh[data-e$="w"][data-e^="n"], .rh[data-e$="e"][data-e^="s"] { width: 12px; height: 12px; cursor: nwse-resize; }
 .rh[data-e="ne"] { top: -4px; right: -4px; } .rh[data-e="nw"] { top: -4px; left: -4px; }
 .rh[data-e="se"] { bottom: -4px; right: -4px; } .rh[data-e="sw"] { bottom: -4px; left: -4px; }
-.settle { display: flex; justify-content: space-between; gap: 6px; }
+.settle { display: flex; justify-content: flex-end; gap: 6px; }
+.card .settle .send { display: none; }
+.card.typing .settle .send { display: inline-block; }
+.card.typing .settle > :not(.send) { display: none; }
 .checks { display: flex; gap: 14px; flex-wrap: wrap; }
 .older { justify-self: start; border: none; background: none; color: #2563eb; padding: 0; font-size: 12px; }
 .older:hover { text-decoration: underline; }
