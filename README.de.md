@@ -76,6 +76,8 @@ Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nu
 
 **Die Seite bleibt sichtbar.** ⇤/⇥ dockt das Panel links oder rechts an, an seiner Innenkante lässt sich die Breite ziehen (beides wird gemerkt). Wählst du einen Thread, dessen Element unter dem Panel liegt, wechselt das Panel für diese Ansicht auf die andere Seite. **Kompakt** zeigt eine Zeile pro Thread – Nummer, Typ, Element, Textanfang – und klappt nur den ausgewählten auf.
 
+**Boxen auf der Seite.** Ein Klick auf einen Pin öffnet seinen Thread als Box neben dem Element, außerhalb des Panels; ein zweiter Klick schließt sie. Am Kopf ziehst du die Box herum, an jedem Rand und jeder Ecke änderst du ihre Größe, mit ▴ klappst du sie auf eine Zeile ein. In der Box scrollt der Thread, das Neueste unten: Eine höhere Box zeigt mehr davon. Mehrere Boxen können gleichzeitig offen sein, jede mit ihrer Linie zum Element, und sie bleiben auch nach dem Neuladen, wo du sie hingestellt hast.
+
 **Vom Kommentar zur Seite.** Ein Thread von einer anderen Seite zeigt deren Route als Link („Seite öffnen“): pinpoint lädt die Seite mit dem Query-String, den sie beim Kommentieren hatte (Plattform, Filter, offener Tab …), wartet, bis das Element gerendert ist, scrollt hin und wählt den Thread aus. Ist „Nur diese Seite“ aktiv, endet die Liste mit „+ N auf anderen Seiten“ – ein Klick zeigt sie. Jeder Kommentar hat außerdem einen Direktlink, `?pinpoint=<Nummer>`, der die Seite mit ausgewähltem Thread öffnet; der Markdown-Export führt ihn bei jedem Kommentar als **Seite**.
 
 Status: `open` → `question` / `in_progress` → `implemented` → `resolved`. Antwortet ein Mensch auf eine `question`, ist der Kommentar wieder offen.

@@ -76,6 +76,8 @@ The panel lists comments by status (open · all · resolved), optionally for the
 
 **Keeping the page visible.** ⇤/⇥ docks the panel left or right, and its inner edge can be dragged to change the width (both are remembered). When you select a thread whose element sits under the panel, the panel moves to the other side for that view. **Compact** shows one line per thread – number, type, element, start of the text – and expands only the selected one.
 
+**Boxes on the page.** A click on a pin opens its thread as a box beside the element, outside the panel; a second click closes it. Drag a box by its header, resize it from any edge or corner, and collapse it to one line with ▴. In a box the thread scrolls, newest at the bottom: a taller box shows more of it. Several boxes can be open at once, each with its line to its element, and they stay where you left them across reloads.
+
 **From comment to page.** A thread written on another page shows its route as a link ("Open page"): pinpoint loads that page with the query string it had when the comment was written (platform, filters, open tab …), waits for the element to render, scrolls to it and selects the thread. With "This page only" on, the list ends with "+ N on other pages" – one click shows them. Every comment also has a deep link, `?pinpoint=<number>`, which opens the page with that thread selected; the Markdown export adds it to each comment as **Page**.
 
 Statuses: `open` → `question` / `in_progress` → `implemented` → `resolved`. A person's reply to a `question` reopens it.
