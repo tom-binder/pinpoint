@@ -16,7 +16,7 @@ const UI = {
   en: {
     comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Shift+click for several, Esc to leave',
     placeholder: 'What should change? Prefix optional: D: … · C!: … · ?: …', screen: 'Whole screen',
-    save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: '✓ Resolve', reopen: 'Reopen',
+    save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: 'Resolve', reopen: 'Reopen',
     show: 'Go to element', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?',
     typeSearch: 'type to search or add', newType: (w) => `+ New type “${w}”`, compact: 'Compact', dock: 'Move panel to the other side', resize: 'Drag to resize', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
     filterHere: 'This page only', none: 'No comments.', notFound: 'element not found', ai: 'AI', you: 'Designer',
@@ -37,7 +37,7 @@ const UI = {
   de: {
     comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Shift+Klick für mehrere, Esc beendet',
     placeholder: 'Was soll sich ändern? Präfix optional: D: … · C!: … · ?: …', screen: 'Ganzer Screen',
-    save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: '✓ Erledigt', reopen: 'Wieder öffnen',
+    save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: 'Erledigt', reopen: 'Wieder öffnen',
     show: 'Zum Element', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?',
     typeSearch: 'tippen zum Suchen oder Anlegen', newType: (w) => `+ Neuer Typ „${w}“`, compact: 'Kompakt', dock: 'Panel auf die andere Seite', resize: 'Ziehen für andere Breite', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
     filterHere: 'Nur diese Seite', none: 'Keine Kommentare.', notFound: 'Element nicht gefunden', ai: 'KI', you: 'Designer',
@@ -70,7 +70,6 @@ function typeColor(type) {
   for (const ch of type) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return CUSTOM_COLORS[h % CUSTOM_COLORS.length];
 }
-const PENCIL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3l7.5-7.5zM9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 // Cursor in comment mode: "add_comment" from Google Material Symbols (Apache 2.0), white halo for any background; hotspot at the tail.
 const ADD_COMMENT = 'M440-400h80v-120h120v-80H520v-120h-80v120H320v80h120v120ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Z'; // filled; the plus is a cut-out
 const BLUE = '#2563eb';
@@ -82,6 +81,15 @@ const PANEL_LEFT = 'M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-20
 const LINK_OFF = 'm770-302-60-62q40-11 65-42.5t25-73.5q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 57-29.5 105T770-302ZM634-440l-80-80h86v80h-6ZM792-56 56-792l56-56 736 736-56 56ZM440-280H280q-83 0-141.5-58.5T80-480q0-69 42-123t108-71l74 74h-24q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h65l79 80H320Z';
 const UNDOCK = 'M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-480H160v480Zm0 0v-480 480Zm280-40h320v-240H440v240Zm80-80v-80h160v80H520Z';
 const SNAP = 12; // px: boxes and the panel stick together closer than this
+// Material Symbols (Apache 2.0), outlined: the small icons in cards, panel and buttons.
+const EDIT = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z';
+const DELETE = 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z';
+const ARROW_UP = 'M480-528 296-344l-56-56 240-240 240 240-56 56-184-184Z';
+const CLOSE = 'm256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z';
+const CHEVRON_RIGHT = 'M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z';
+const EXPAND_MORE = 'M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z';
+const CHECK = 'M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z';
+const ADD = 'M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z';
 const icon = (d, size = 20) => `<svg viewBox="0 -960 960 960" width="${size}" height="${size}" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
 /** A pin: the add-comment speech bubble (tail bottom left, pointing at the element), w × h body + tail. */
 function bubble(w, h, tail = 6, r = 5) {
@@ -90,7 +98,6 @@ function bubble(w, h, tail = 6, r = 5) {
 const ADD_COMMENT_ICON = `<svg viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true"><path d="${ADD_COMMENT}" fill="currentColor"/></svg>`;
 const BUBBLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-40 -1000 1040 1040"><path d="${ADD_COMMENT}" fill="#fff" stroke="#fff" stroke-width="90" stroke-linejoin="round"/><path d="${ADD_COMMENT}" fill="${BLUE}"/></svg>`)}") 3 25, crosshair`;
 const THREAD_TAIL = 3; // entries shown per thread (comment + replies); older ones fold away
-const TRASH = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4h10M6.5 4V2.5h3V4M4.5 4l.6 9.5h5.8l.6-9.5M7 6.5v5M9 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const ROLE = {
   en: { button: 'Button', a: 'Link', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', h4: 'Heading 4', input: 'Input', textarea: 'Text area', select: 'Select', nav: 'Navigation', header: 'Header', footer: 'Footer', aside: 'Sidebar', section: 'Section', article: 'Card / article', table: 'Table', tr: 'Table row', th: 'Column header', td: 'Table cell', svg: 'Graphic', img: 'Image', p: 'Paragraph', li: 'List item', ul: 'List', ol: 'Numbered list', dl: 'Key figures', form: 'Form', fieldset: 'Field group', label: 'Label', dialog: 'Dialog', main: 'Main area' },
@@ -1237,7 +1244,7 @@ class PinpointOverlay extends HTMLElement {
     const handles = this.floating ? ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((e) => `<i class="rh" data-e="${e}"></i>`).join('') : '';
     const floatBtn = `<button type="button" class="icon" data-a="float" title="${esc(this.floating ? t.dockSide : t.undock)}" aria-label="${esc(this.floating ? t.dockSide : t.undock)}">${icon(this.floating ? (near === 'left' ? PANEL_LEFT : PANEL_RIGHT) : UNDOCK, 16)}</button>`;
     const tools = `${floatBtn}
-        <button type="button" class="icon" data-a="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">✕</button>`;
+        <button type="button" class="icon" data-a="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">${icon(CLOSE, 18)}</button>`;
     if (this.view === 'notes') {
       if (p.querySelector('.notes textarea') && !!p.querySelector('.rh') === this.floating) { p.querySelector('[data-a="float"]').outerHTML = floatBtn; return; } // keep the editor (focus, caret, undo)
       const typed = p.querySelector('.notes textarea')?.value;
@@ -1258,7 +1265,7 @@ class PinpointOverlay extends HTMLElement {
     p.innerHTML = `${this.floating ? handles : `<div class="grip" title="${esc(t.resize)}"></div>`}
       <div class="head">${tabs}
         <select data-f="filter"><option value="open"${this.filter === 'open' ? ' selected' : ''}>${esc(t.filterOpen)}</option><option value="all"${this.filter === 'all' ? ' selected' : ''}>${esc(t.filterAll)}</option><option value="resolved"${this.filter === 'resolved' ? ' selected' : ''}>${esc(t.filterResolved)}</option></select>
-        <button type="button" data-a="mode" class="${this.mode ? 'primary' : ''}">+ ${esc(t.comment)}</button>
+        <button type="button" data-a="mode" class="${this.mode ? 'primary' : ''} withicon">${icon(ADD, 16)}${esc(t.comment)}</button>
         ${tools}</div>
       <div class="opts"><label class="row"><input type="checkbox" data-f="here"${this.hereOnly ? ' checked' : ''}> ${esc(t.filterHere)}</label>
         <label class="row"><input type="checkbox" data-f="compact"${this.compact ? ' checked' : ''}> ${esc(t.compact)}</label></div>
@@ -1274,7 +1281,7 @@ class PinpointOverlay extends HTMLElement {
     const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}${c.target?.also?.length ? ` ${t.more(c.target.also.length)}` : ''}`).trim();
     const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
     const mini = (c) => `<article class="card mini${c.draft ? ' draft' : ''}" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}"${box ? ` title="${esc(t.unfold)}"` : ''}>
-      <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">✕</button>` : ''}</article>`;
+      <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</article>`;
     const isFloat = !!box;
     if (isFloat ? box.folded : this.folded.has(c.id) || (this.compact && c.id !== this.selected && !this.unfolded.has(c.id))) return mini(c);
     const lost = c.target?.kind === 'element' && c.target.route === route && !this.resolve(c.target);
@@ -1291,18 +1298,18 @@ class PinpointOverlay extends HTMLElement {
     // In a box the thread scrolls (newest at the bottom; a taller box shows more), in the panel older entries fold away.
     const hidden = isFloat || editing || this.expanded.has(c.id) ? 0 : Math.max(0, entries.length - THREAD_TAIL);
     const more = !isFloat && entries.length > THREAD_TAIL && !editing
-      ? `<button type="button" class="older" data-a="older">${esc(hidden ? `▸ ${t.older(hidden)}` : `▾ ${t.fewer}`)}</button>` : '';
+      ? `<button type="button" class="older" data-a="older">${hidden ? `${icon(CHEVRON_RIGHT, 16)}${esc(t.older(hidden))}` : `${icon(EXPAND_MORE, 16)}${esc(t.fewer)}`}</button>` : '';
     return `<article class="card${!isFloat && c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
       <header><span class="badge">${esc(badge(c))}${isCustomType(c.type) ? '' : ` ${esc(label(c.type, this.lang))}`}</span>
         ${c.draft ? `<span class="tag draft">${esc(t.draft)}</span>` : ''}${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
         <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
-        ${editable && !editing ? `<button type="button" class="icon del" data-a="edit" title="${esc(t.edit)}" aria-label="${esc(t.edit)}">${PENCIL}</button>` : ''}
-        <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : TRASH}</button>
-        <button type="button" class="icon del" data-a="fold" title="${esc(t.fold)}" aria-label="${esc(t.fold)}">▴</button>${isFloat && box.group ? `<button type="button" class="icon del" data-a="float-unlink" title="${esc(t.unlink)}" aria-label="${esc(t.unlink)}">${icon(LINK_OFF, 14)}</button>` : ''}${isFloat ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">✕</button>` : ''}</header>
+        ${editable && !editing ? `<button type="button" class="icon del" data-a="edit" title="${esc(t.edit)}" aria-label="${esc(t.edit)}">${icon(EDIT, 16)}</button>` : ''}
+        <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : icon(DELETE, 16)}</button>
+        <button type="button" class="icon del" data-a="fold" title="${esc(t.fold)}" aria-label="${esc(t.fold)}">${icon(ARROW_UP, 16)}</button>${isFloat && box.group ? `<button type="button" class="icon del" data-a="float-unlink" title="${esc(t.unlink)}" aria-label="${esc(t.unlink)}">${icon(LINK_OFF, 14)}</button>` : ''}${isFloat ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</header>
       <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
       ${isFloat ? `<div class="thread">${entries.join('')}</div>` : `${more}${entries.slice(hidden).join('')}`}
       <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
-      <div class="settle"><button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${esc(t.resolve)}</button>`}</div></article>`;
+      <div class="settle"><button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${icon(CHECK, 16)}${esc(t.resolve)}</button>`}</div></article>`;
   }
 
   /** Button bar: sparkle = agent state (working, ready, waiting for you, not connected); badge = questions + things to check. */
@@ -1456,7 +1463,9 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 
 .nfile { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conflict { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 8px; font-size: 13px; display: grid; gap: 6px; }
 .conflict p { margin: 0; }
-button.icon { padding: 3px 7px; line-height: 1; }
+button.icon { padding: 3px 5px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+button.withicon, button.ok, .older { display: inline-flex; align-items: center; gap: 3px; }
+button.withicon svg, button.ok svg, .older svg, button.icon svg { flex: none; display: block; }
 .opts { display: flex; gap: 14px; padding: 6px 10px; }
 .list { overflow: auto; padding: 0 10px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 .card { min-width: 0; background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--c); border-radius: 8px; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
