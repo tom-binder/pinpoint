@@ -68,8 +68,10 @@ function typeColor(type) {
 }
 const PENCIL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3l7.5-7.5zM9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 // Cursor in comment mode: "add_comment" from Google Material Symbols (Apache 2.0), white halo for any background; hotspot at the tail.
-const ADD_COMMENT = 'M440-400h80v-120h120v-80H520v-120h-80v120H320v80h120v120ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Zm126-240h594v-480H160v525l46-45Zm-46 0v-480 480Z';
-const BUBBLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-40 -1000 1040 1040"><path d="${ADD_COMMENT}" fill="#fff" stroke="#fff" stroke-width="90" stroke-linejoin="round"/><path d="${ADD_COMMENT}" fill="#2563eb"/></svg>`)}") 3 25, crosshair`;
+const ADD_COMMENT = 'M440-400h80v-120h120v-80H520v-120h-80v120H320v80h120v120ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Z'; // filled; the plus is a cut-out
+const BLUE = '#2563eb';
+const ADD_COMMENT_ICON = `<svg viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true"><path d="${ADD_COMMENT}" fill="currentColor"/></svg>`;
+const BUBBLE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-40 -1000 1040 1040"><path d="${ADD_COMMENT}" fill="#fff" stroke="#fff" stroke-width="90" stroke-linejoin="round"/><path d="${ADD_COMMENT}" fill="${BLUE}"/></svg>`)}") 3 25, crosshair`;
 const THREAD_TAIL = 3; // entries shown per thread (comment + replies); older ones fold away
 const TRASH = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4h10M6.5 4V2.5h3V4M4.5 4l.6 9.5h5.8l.6-9.5M7 6.5v5M9 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -161,7 +163,7 @@ class PinpointOverlay extends HTMLElement {
       <div class="floats"></div>
       <div class="composer" hidden></div>
       <aside class="panel" hidden></aside>
-      <button class="fab" title="${esc(this.t.mode)}" aria-label="${esc(this.t.comments)}">💬 <span class="count">0</span></button>`;
+      <button class="fab" title="${esc(this.t.mode)}" aria-label="${esc(this.t.comments)}">${ADD_COMMENT_ICON}<span class="count">0</span></button>`;
     this.$ = (s) => this.root.querySelector(s);
     this.$('.fab').addEventListener('click', (e) => { e.stopPropagation(); this.togglePanel(); });
     this.root.addEventListener('click', (e) => this.onAction(e));
@@ -1131,8 +1133,10 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .pin.lost { opacity: .6; border-style: dashed; }
 .pin.draft { border-style: dashed; opacity: .75; }
 .pin.done { background: repeating-linear-gradient(45deg, var(--c), var(--c) 4px, #16a34a 4px, #16a34a 8px); }
-.fab { position: fixed; right: 16px; bottom: 16px; z-index: 2147483001; border-radius: 22px; padding: 10px 14px; background: #0f172a; color: #fff; border: none; box-shadow: 0 2px 10px rgba(0,0,0,.3); font-weight: 600; }
-.fab.on { background: #2563eb; }
+.fab { position: fixed; right: 16px; bottom: 16px; z-index: 2147483001; display: flex; align-items: center; gap: 6px; border-radius: 22px; padding: 10px 14px; background: #2563eb; color: #fff; border: none; box-shadow: 0 2px 10px rgba(0,0,0,.3); font-weight: 600; }
+.fab:hover { background: #1d4ed8; }
+.fab svg { display: block; }
+.fab.on { background: #1e40af; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2563eb, 0 2px 10px rgba(0,0,0,.3); }
 .banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 2147483002; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
 .composer { position: fixed; z-index: 2147483002; width: 340px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; gap: 8px; }
 .who { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
