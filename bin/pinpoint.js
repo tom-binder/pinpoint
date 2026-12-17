@@ -5,17 +5,19 @@ import path from 'node:path';
 import { createServer } from '../src/server.js';
 import { readStore, writeStore, findComment, addReply, setStatus, createComment, sendRound, isDraft, writeAgent, agentPathFor, DEFAULT_STORE } from '../src/store.js';
 import { runChannel } from '../src/channel.js';
+import { notesPathFor } from '../src/notes.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { OPEN_STATUSES, canonicalStatus, uiLang } from '../src/schema.js';
 
 const HELP = `pinpoint – comment on coded designs in the browser
 
 Usage
-  pinpoint serve --target <url> [--port 4400] [--host ADDR] [--store FILE] [--lang de|en]
+  pinpoint serve --target <url> [--port 4400] [--host ADDR] [--store FILE] [--notes FILE] [--lang de|en]
         Proxy in front of a running dev server (Vite, Next, Astro, Storybook …); open http://localhost:<port>
-  pinpoint serve --dir <folder> [--port 4400] [--host ADDR] [--store FILE] [--lang de|en]
+  pinpoint serve --dir <folder> [--port 4400] [--host ADDR] [--store FILE] [--notes FILE] [--lang de|en]
         Serve static HTML (e.g. key screens) with the overlay
         --host 127.0.0.1 keeps it on this machine (on a server: reach it through an SSH tunnel)
+        --notes FILE: Markdown file behind the panel's Notes tab (default: <store>.notes.md)
   pinpoint list [--status open|all|<s>,<s>] [--drafts] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
         Export comments as Markdown (default: open ones = open, question, in_progress, implemented;
         drafts the designer has not sent yet are left out unless --drafts)
@@ -60,11 +62,13 @@ try {
   } else if (cmd === 'serve') {
     const port = Number(flags.port || 4400);
     const target = flags.target && (String(flags.target).match(/^\d+$/) ? `http://localhost:${flags.target}` : String(flags.target));
-    const server = createServer({ target, dir: flags.dir, store, lang: flags.lang ? lang : undefined });
+    const notes = typeof flags.notes === 'string' ? path.resolve(flags.notes) : notesPathFor(store);
+    const server = createServer({ target, dir: flags.dir, store, notes, lang: flags.lang ? lang : undefined });
     const host = typeof flags.host === 'string' ? flags.host : undefined; // default: all interfaces, as before
     server.listen(port, host, () => {
       console.log(`pinpoint  http://${host && host !== '0.0.0.0' ? host : 'localhost'}:${port}  →  ${target || path.resolve(flags.dir)}${host ? `  (listening on ${host} only)` : ''}`);
       console.log(`store     ${path.relative(process.cwd(), store)}  (+ .md)`);
+      console.log(`notes     ${path.relative(process.cwd(), notes)}  (Notes tab in the panel)`);
       console.log('comment   Alt+C or the 💬 button · Esc leaves comment mode');
     });
     server.on('error', (e) => fail(e.code === 'EADDRINUSE' ? `port ${port} is in use – try --port ${port + 1}` : e.message));

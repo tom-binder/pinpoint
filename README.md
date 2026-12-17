@@ -80,6 +80,10 @@ The panel lists comments by status (open · all · resolved), optionally for the
 
 Statuses: `open` → `question` / `in_progress` → `implemented` → `resolved`. A person's reply to a `question` reopens it.
 
+### Notes
+
+The panel's second tab, **Notes**, is a plain text editor for everything that is not tied to an element: ideas, things for later, a list for the next session. It saves itself as you type (Cmd/Ctrl+S or Cmd/Ctrl+Enter saves at once) into one Markdown file, `<store>.notes.md` next to the store, so an agent can read it. With `--notes FILE` it edits any other file instead, e.g. an inbox your agent already works from. If the file changes elsewhere while you type (say, the agent marked an item done), pinpoint does not overwrite it: you choose between loading that version and keeping yours. Without your own changes, the editor simply picks up the new text.
+
 ## For agents
 
 ![CLI session: export, add a finding, reply as implemented; the CLI refuses resolved without a human](docs/images/cli.png)
@@ -135,7 +139,7 @@ Inside a Vite project you can skip the proxy:
 ```js
 // vite.config.js
 import pinpoint from 'pinpoint/vite';
-export default defineConfig({ plugins: [pinpoint({ store: 'reviews/pinpoint.json', lang: 'en' })] });
+export default defineConfig({ plugins: [pinpoint({ store: 'reviews/pinpoint.json', lang: 'en' })] }); // notes: 'NOTES.md' optional
 ```
 
 The overlay only loads in `vite dev`; production builds stay clean.
@@ -148,6 +152,7 @@ The overlay only loads in `vite dev`; production builds stay clean.
 | `--host` | all interfaces | address to listen on; `127.0.0.1` lets only this machine (or an SSH tunnel) reach it |
 | `--port` | 4400 | proxy port |
 | `--store` | `reviews/pinpoint.json` | JSON source; Markdown log next to it |
+| `--notes` | `<store>.notes.md` | Markdown file behind the panel's Notes tab |
 | `--lang en\|de` | `PINPOINT_LANG`, `LANG` | log and overlay language (otherwise the overlay follows the browser) |
 
 Page context for exports: `<html data-pinpoint-context="theme=dark,platform=ios">`.

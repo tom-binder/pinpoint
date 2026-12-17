@@ -158,6 +158,34 @@ test('static mode injects into HTML files and lists folders', async () => {
   } finally { srv.close(); }
 });
 
+test('notes: default file next to the store, --notes elsewhere, no silent overwrite', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  const srv = createServer({ dir, store: path.join(dir, 'c.json') });
+  const port = await listen(srv);
+  try {
+    let r = JSON.parse((await get(port, '/__pinpoint/api/notes')).body);
+    assert.equal(r.text, '');
+    r = JSON.parse((await get(port, '/__pinpoint/api/notes', { method: 'PUT', body: { text: '- Idee A\n', base: r.version } })).body);
+    assert.equal(fs.readFileSync(path.join(dir, 'c.notes.md'), 'utf8'), '- Idee A\n');
+    fs.appendFileSync(path.join(dir, 'c.notes.md'), '- vom Agenten\n'); // someone else writes in between
+    const stale = await get(port, '/__pinpoint/api/notes', { method: 'PUT', body: { text: '- Idee A\n- Idee B\n', base: r.version } });
+    assert.equal(stale.status, 409);
+    const cur = JSON.parse(stale.body);
+    assert.equal(cur.text, '- Idee A\n- vom Agenten\n');
+    assert.equal(fs.readFileSync(path.join(dir, 'c.notes.md'), 'utf8'), cur.text);
+    const ok = await get(port, '/__pinpoint/api/notes', { method: 'PUT', body: { text: cur.text + '- Idee B\n', base: cur.version } });
+    assert.equal(ok.status, 200);
+  } finally { srv.close(); }
+  const inbox = path.join(dir, 'feedback', 'inbox.md');
+  const srv2 = createServer({ dir, store: path.join(dir, 'c.json'), notes: inbox });
+  const port2 = await listen(srv2);
+  try {
+    const r = JSON.parse((await get(port2, '/__pinpoint/api/notes')).body);
+    await get(port2, '/__pinpoint/api/notes', { method: 'PUT', body: { text: '# Inbox\n', base: r.version } });
+    assert.equal(fs.readFileSync(inbox, 'utf8'), '# Inbox\n');
+  } finally { srv2.close(); }
+});
+
 test('cli add creates an AI finding on an element, list exports it', async () => {
   const { execFileSync } = await import('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));

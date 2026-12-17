@@ -13,9 +13,9 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
-export function createServer({ target, dir, store, lang }) {
+export function createServer({ target, dir, store, lang, notes }) {
   if (!target === !dir) throw new Error('Give exactly one of --target <url> or --dir <folder>');
-  const opts = { store, lang };
+  const opts = { store, lang, notes };
   const t = target ? new URL(target) : null;
 
   const server = http.createServer(async (req, res) => {

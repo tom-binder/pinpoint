@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStore, writeStore, createComment, findComment, addReply, patchComment, sendRound, agentView, writeAgent } from './store.js';
+import { readNotes, writeNotes, notesPathFor } from './notes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = {
@@ -24,6 +25,8 @@ export function injectHtml(html, opts) {
   const i = html.toLowerCase().lastIndexOf('</body>');
   return i === -1 ? html + tag : html.slice(0, i) + tag + html.slice(i);
 }
+
+const notesFile = (opts) => opts.notes || notesPathFor(opts.store);
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.statusCode = status;
@@ -46,7 +49,7 @@ function readBody(req) {
 
 /**
  * Handle a request if it belongs to pinpoint. Returns true when handled.
- * opts: { store: path to JSON, lang: 'en'|'de' (Markdown log) }
+ * opts: { store: path to JSON, lang: 'en'|'de' (Markdown log), notes: path to the notes file (default <store>.notes.md) }
  */
 export async function handle(req, res, opts) {
   const url = (req.url || '').split('?')[0];
@@ -57,7 +60,7 @@ export async function handle(req, res, opts) {
     return true;
   }
   if (url === '/__pinpoint/config') {
-    send(res, 200, { lang: opts.lang || null, store: path.relative(process.cwd(), opts.store) });
+    send(res, 200, { lang: opts.lang || null, store: path.relative(process.cwd(), opts.store), notes: path.relative(process.cwd(), notesFile(opts)) });
     return true;
   }
 
@@ -66,6 +69,16 @@ export async function handle(req, res, opts) {
     if (url === '/__pinpoint/api/agent') {
       if (req.method === 'GET') return send(res, 200, agentView(opts.store)), true;
       if (req.method === 'PUT') return send(res, 200, writeAgent(opts.store, await readBody(req))), true;
+      return send(res, 405, { error: 'Method not allowed' }), true;
+    }
+    if (url === '/__pinpoint/api/notes') {
+      const file = notesFile(opts);
+      const where = { file: path.relative(process.cwd(), file) };
+      if (req.method === 'GET') return send(res, 200, { ...readNotes(file), ...where }), true;
+      if (req.method === 'PUT') {
+        try { return send(res, 200, { ...writeNotes(file, await readBody(req)), ...where }), true; }
+        catch (e) { if (e.status === 409) return send(res, 409, { error: e.message, ...e.current, ...where }), true; throw e; }
+      }
       return send(res, 405, { error: 'Method not allowed' }), true;
     }
     if (url === '/__pinpoint/api/round' && req.method === 'POST') {

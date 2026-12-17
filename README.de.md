@@ -80,6 +80,10 @@ Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nu
 
 Status: `open` → `question` / `in_progress` → `implemented` → `resolved`. Antwortet ein Mensch auf eine `question`, ist der Kommentar wieder offen.
 
+### Notizen
+
+Der zweite Tab im Panel, **Notizen**, ist ein einfacher Texteditor für alles, was an keinem Element hängt: Ideen, Dinge für später, eine Liste für die nächste Session. Er speichert beim Tippen von selbst (Cmd/Strg+S oder Cmd/Strg+Enter sofort) in eine Markdown-Datei, `<store>.notes.md` neben dem Store, damit ein Agent sie lesen kann. Mit `--notes DATEI` bearbeitet er stattdessen eine beliebige andere Datei, z. B. eine Inbox, aus der dein Agent ohnehin arbeitet. Ändert sich die Datei woanders, während du tippst (etwa weil der Agent einen Punkt als erledigt markiert hat), überschreibt pinpoint sie nicht: Du wählst, ob du jene Fassung lädst oder deine behältst. Ohne eigene Änderungen übernimmt der Editor den neuen Text einfach.
+
 ## Für Agenten
 
 ![CLI-Sitzung: Export, Befund ergänzen, als umgesetzt beantworten; die CLI verweigert resolved ohne Menschen](docs/images/cli.png)
@@ -135,7 +139,7 @@ In einem Vite-Projekt geht es auch ohne Proxy:
 ```js
 // vite.config.js
 import pinpoint from 'pinpoint/vite';
-export default defineConfig({ plugins: [pinpoint({ store: 'reviews/pinpoint.json', lang: 'de' })] });
+export default defineConfig({ plugins: [pinpoint({ store: 'reviews/pinpoint.json', lang: 'de' })] }); // notes: 'NOTIZEN.md' optional
 ```
 
 Das Overlay lädt nur in `vite dev`; Produktions-Builds bleiben sauber.
@@ -148,6 +152,7 @@ Das Overlay lädt nur in `vite dev`; Produktions-Builds bleiben sauber.
 | `--host` | alle Schnittstellen | Adresse zum Lauschen; mit `127.0.0.1` erreicht es nur dieser Rechner (oder ein SSH-Tunnel) |
 | `--port` | 4400 | Proxy-Port |
 | `--store` | `reviews/pinpoint.json` | JSON-Quelle; Markdown-Protokoll daneben |
+| `--notes` | `<store>.notes.md` | Markdown-Datei hinter dem Tab „Notizen“ im Panel |
 | `--lang en\|de` | `PINPOINT_LANG`, `LANG` | Sprache von Protokoll und Overlay (sonst folgt das Overlay dem Browser) |
 
 Seitenkontext für Exporte: `<html data-pinpoint-context="theme=dark,platform=ios">`.

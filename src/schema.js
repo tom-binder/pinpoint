@@ -28,13 +28,13 @@ export const LABELS = {
   en: {
     design: 'Design', content: 'Content', logic: 'Logic', decision: 'Decision', question: 'Question',
     bug: 'Bug', a11y: 'Accessibility', idea: 'Idea', manual: 'Manually changed',
-    open: 'Open', in_progress: 'In progress', implemented: 'Implemented – please check', resolved: 'Resolved',
+    open: 'Open', in_progress: 'In progress', implemented: 'Please check', resolved: 'Resolved',
     blocker: 'Blocker',
   },
   de: {
     design: 'Design', content: 'Inhalt', logic: 'Logik', decision: 'Entscheidung', question: 'Frage',
     bug: 'Fehler', a11y: 'Barrierefreiheit', idea: 'Idee', manual: 'Manuell geändert',
-    open: 'Offen', in_progress: 'In Arbeit', implemented: 'Umgesetzt – bitte prüfen', resolved: 'Erledigt',
+    open: 'Offen', in_progress: 'In Arbeit', implemented: 'Bitte prüfen', resolved: 'Erledigt',
     blocker: 'Blocker',
   },
 };

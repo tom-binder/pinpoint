@@ -5,13 +5,13 @@ import path from 'node:path';
 import { handle, injectTag } from './api.js';
 import { DEFAULT_STORE } from './store.js';
 
-export default function pinpoint({ store = DEFAULT_STORE, lang } = {}) {
+export default function pinpoint({ store = DEFAULT_STORE, lang, notes } = {}) {
   let opts;
   const mw = (req, res, next) => handle(req, res, opts).then((done) => done || next(), next);
   return {
     name: 'pinpoint',
     apply: 'serve',
-    configResolved(cfg) { opts = { store: path.resolve(cfg.root, store), lang }; },
+    configResolved(cfg) { opts = { store: path.resolve(cfg.root, store), lang, notes: notes && path.resolve(cfg.root, notes) }; },
     configureServer(server) { server.middlewares.use(mw); },
     configurePreviewServer(server) { server.middlewares.use(mw); },
     transformIndexHtml() {
