@@ -8,6 +8,7 @@ const NOTES_API = '/__pinpoint/api/notes';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
+const DOCK_AT = 8; // px the floating panel must be pushed past the window edge to offer docking
 const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes', floating, rail: { x, y, h } }
 const FLOATS_KEY = 'pinpoint:floats'; // { [comment id]: { x, y, w, h, folded } } – comment boxes opened from their pin
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
@@ -203,6 +204,7 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('input', (e) => this.onInput(e));
     this.root.addEventListener('change', (e) => this.onChange(e));
     this.root.addEventListener('scroll', () => this.schedule(), true); // panel list (scroll does not leave the shadow root)
+    this.$('.panel').addEventListener('wheel', (e) => this.onPanelWheel(e), { passive: false });
     this.root.addEventListener('keydown', (e) => {
       if (e.target.matches?.('.chip') && this.onChipKey(e)) return;
       if (e.target.matches?.('.notes textarea')) {
@@ -221,7 +223,7 @@ class PinpointOverlay extends HTMLElement {
       if (e.target.closest('.grip')) return this.startResize(e);
       if (e.target.closest('.panel .rh')) return this.dragRail(e, e.target.closest('.rh').dataset.e);
       if (e.target.closest('.panel .head') && !e.target.closest('button, select, a, input, textarea, [role="tab"]')) return this.dragRail(e, 'move');
-      const box = e.target.closest('.float');
+      const box = e.target.closest('.floats .float'); // not the floating panel: it has the class too and must keep its layer
       if (!box) return;
       box.style.zIndex = String(++this.zTop);
       if (e.target.closest('.rh')) this.dragFloat(e, box, e.target.closest('.rh').dataset.e);
@@ -238,7 +240,7 @@ class PinpointOverlay extends HTMLElement {
     addEventListener('mousemove', (e) => this.onMove(e), true);
     addEventListener('click', (e) => this.onPick(e), true);
     addEventListener('scroll', () => this.schedule(), true);
-    addEventListener('resize', () => this.schedule());
+    addEventListener('resize', () => { this.placeRail(); this.placeFloats(); this.schedule(); });
     for (const fn of ['pushState', 'replaceState']) {
       const orig = history[fn];
       history[fn] = (...a) => { const r = orig.apply(history, a); setTimeout(() => this.onRoute(), 0); return r; };
@@ -677,7 +679,7 @@ class PinpointOverlay extends HTMLElement {
     else if (a === 'pin') { this.selected = id; if (this.floats.has(id)) this.closeFloat(id); else this.openFloat(id); }
     else if (a === 'float-close') this.closeFloat(id);
     else if (a === 'float-fold') { const f = this.floats.get(id); if (f) { f.folded = !f.folded; this.saveFloats(); this.renderFloats(); this.renderLinks(); } }
-    else if (a === 'fold' && btn.closest('.float')) { this.floats.get(id).folded = true; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
+    else if (a === 'fold' && btn.closest('.floats .float')) { this.floats.get(id).folded = true; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
     else if (a === 'fold') { this.folded.add(id); this.unfolded.delete(id); if (this.selected === id) this.selected = null; this.renderAll(); }
     else if (a === 'older') { this.expanded.has(id) ? this.expanded.delete(id) : this.expanded.add(id); this.renderPanel(); }
     else if (a === 'edit') { this.editing = id; this.renderCards(); (this.root.querySelector(`.float[data-fid="${id}"] textarea.edit`) || this.$(`.card[data-id="${id}"] textarea.edit`))?.focus(); }
@@ -688,7 +690,7 @@ class PinpointOverlay extends HTMLElement {
       this.editing = null;
       await this.call('PATCH', `${API}/${id}`, { text });
     }
-    else if (a === 'select' && btn.closest('.float')) { this.unfoldedAt = Date.now(); this.floats.get(id).folded = false; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
+    else if (a === 'select' && btn.closest('.floats .float')) { this.unfoldedAt = Date.now(); this.floats.get(id).folded = false; this.saveFloats(); this.renderFloats(); this.renderLinks(); }
     else if (a === 'select') {
       this.folded.delete(id);
       if (this.compact) this.unfolded.add(id);
@@ -915,7 +917,7 @@ class PinpointOverlay extends HTMLElement {
         }
       }
     }
-    for (const b of this.root.querySelectorAll('.float')) {
+    for (const b of this.root.querySelectorAll('.floats .float')) {
       const c = this.comments.find((x) => x.id === b.dataset.fid);
       this.elementsOf(c).forEach((el, i) => {
         const er = this.contentRect(el);
@@ -969,6 +971,7 @@ class PinpointOverlay extends HTMLElement {
       out.push(`<div class="float${f.folded ? ' folded' : ''}${f.h ? ' sized' : ''}" data-fid="${id}" style="${size}--c:${typeColor(c.type)}">${this.cardHtml(c, route, f)}${handles}</div>`);
     }
     wrap.innerHTML = out.join('');
+    this.placeFloats();
     for (const b of wrap.querySelectorAll('.float')) {
       const id = b.dataset.fid;
       b.querySelector('header')?.setAttribute('title', this.t.moveBox);
@@ -983,7 +986,7 @@ class PinpointOverlay extends HTMLElement {
   /** Rects other boxes can stick to: boxes outside `skip` (a set of ids) and the panel. */
   snapTargets(skip) {
     const out = [];
-    for (const b of this.root.querySelectorAll('.float')) if (!skip.has(b.dataset.fid)) out.push({ id: b.dataset.fid, r: b.getBoundingClientRect() });
+    for (const b of this.root.querySelectorAll('.floats .float')) if (!skip.has(b.dataset.fid)) out.push({ id: b.dataset.fid, r: b.getBoundingClientRect() });
     if (this.panelOpen) out.push({ id: 'rail', r: this.$('.panel').getBoundingClientRect() });
     return out;
   }
@@ -1014,7 +1017,7 @@ class PinpointOverlay extends HTMLElement {
   /** Ids of the boxes on this page that move together with this one. */
   groupOf(id) {
     const g = this.floats.get(id)?.group;
-    const here = [...this.root.querySelectorAll('.float')].map((b) => b.dataset.fid);
+    const here = [...this.root.querySelectorAll('.floats .float')].map((b) => b.dataset.fid);
     return g ? here.filter((x) => this.floats.get(x)?.group === g) : [id];
   }
 
@@ -1062,7 +1065,7 @@ class PinpointOverlay extends HTMLElement {
         if (edge.includes('e')) w = Math.max(minW, start.w + dx);
         if (edge.includes('w')) { w = Math.max(minW, start.w - dx); left = start.left + start.w - w; }
         if (edge.includes('s')) h = Math.max(minH, start.h + dy);
-        if (edge.includes('n')) { h = Math.max(minH, start.h - dy); top = start.top + start.h - h; }
+        if (edge.includes('n')) { h = Math.min(Math.max(minH, start.h - dy), start.top + start.h); top = start.top + start.h - h; }
         Object.assign(f, { x: Math.round(left), y: Math.round(top), w: Math.round(w) });
         box.style.left = `${f.x}px`; box.style.top = `${f.y}px`; box.style.width = `${f.w}px`;
         if (/[ns]/.test(edge) && !f.folded) { f.h = Math.round(h); box.style.height = `${f.h}px`; box.classList.add('sized'); }
@@ -1103,7 +1106,7 @@ class PinpointOverlay extends HTMLElement {
     const hint = this.$('.dockhint');
     let loose = this.floating, side = null, base = { ...this.rail, w: this.width };
     // boxes stuck to the panel ride along
-    const riders = () => [...this.root.querySelectorAll('.float')].filter((b) => this.floats.get(b.dataset.fid)?.group === 'rail').map((b) => [b, this.floats.get(b.dataset.fid), b.getBoundingClientRect()]);
+    const riders = () => [...this.root.querySelectorAll('.floats .float')].filter((b) => this.floats.get(b.dataset.fid)?.group === 'rail').map((b) => [b, this.floats.get(b.dataset.fid), b.getBoundingClientRect()]);
     let ride = this.floating ? riders() : [];
     const move = (ev) => {
       const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
@@ -1118,7 +1121,7 @@ class PinpointOverlay extends HTMLElement {
       if (edge === 'move') {
         this.rail.x = Math.round(Math.min(Math.max(base.x + dx, 40 - this.width), innerWidth - 40));
         this.rail.y = Math.round(Math.min(Math.max(base.y + dy, 0), innerHeight - 40));
-        side = ev.clientX < 24 ? 'left' : ev.clientX > innerWidth - 24 ? 'right' : null;
+        side = base.x + dx <= -DOCK_AT ? 'left' : base.x + dx + this.width >= innerWidth + DOCK_AT ? 'right' : null; // the panel's edge counts, not the pointer
         hint.hidden = !side;
         if (side) { hint.className = `dockhint ${side}`; hint.style.width = `${this.width}px`; }
         for (const [b, g, q] of ride) { g.x = Math.round(q.left + this.rail.x - base.x); g.y = Math.round(q.top + this.rail.y - base.y); b.style.left = `${g.x}px`; b.style.top = `${g.y}px`; }
@@ -1126,7 +1129,7 @@ class PinpointOverlay extends HTMLElement {
         if (edge.includes('e')) this.width = Math.round(Math.max(280, Math.min(720, base.w + dx)));
         if (edge.includes('w')) { this.width = Math.round(Math.max(280, Math.min(720, base.w - dx))); this.rail.x = base.x + base.w - this.width; }
         if (edge.includes('s')) this.rail.h = Math.round(Math.max(200, base.h + dy));
-        if (edge.includes('n')) { this.rail.h = Math.round(Math.max(200, base.h - dy)); this.rail.y = base.y + base.h - this.rail.h; }
+        if (edge.includes('n')) { this.rail.h = Math.round(Math.min(Math.max(200, base.h - dy), base.y + base.h)); this.rail.y = base.y + base.h - this.rail.h; }
       }
       Object.assign(p.style, { left: `${this.rail.x}px`, top: `${this.rail.y}px`, width: `${this.width}px`, height: `${this.rail.h}px` });
       this.renderLinks();
@@ -1228,6 +1231,38 @@ class PinpointOverlay extends HTMLElement {
     if (n.conflict) c.innerHTML = `<p>${esc(t.notesConflict)}</p><div class="actions"><button type="button" data-a="notes-take">${esc(t.notesTake)}</button><button type="button" class="primary" data-a="notes-keep">${esc(t.notesKeep)}</button></div>`;
   }
 
+  /** The wheel over the panel never scrolls the page: if nothing under the pointer can scroll that way, nothing happens. */
+  onPanelWheel(e) {
+    if (e.ctrlKey) return; // zoom
+    const vertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX), d = vertical ? e.deltaY : e.deltaX;
+    for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(el)[vertical ? 'overflowY' : 'overflowX'])) continue;
+      const [pos, max] = vertical ? [el.scrollTop, el.scrollHeight - el.clientHeight] : [el.scrollLeft, el.scrollWidth - el.clientWidth];
+      if (d < 0 ? pos > 0 : pos < max - 1) return;
+    }
+    e.preventDefault();
+  }
+
+  /** Position the floating panel; its head always stays inside the window (older saved positions, smaller windows). */
+  placeRail() {
+    const p = this.$('.panel');
+    if (!this.floating) return void Object.assign(p.style, { left: '', top: '', height: '' });
+    const r = this.rail;
+    r.x = Math.min(Math.max(r.x, 40 - this.width), innerWidth - 40);
+    r.y = Math.max(0, Math.min(r.y, innerHeight - 40));
+    Object.assign(p.style, { left: `${r.x}px`, top: `${r.y}px`, height: `${Math.min(r.h, innerHeight)}px` });
+  }
+
+  /** Same for the comment boxes; only what is shown moves, the saved position stays. */
+  placeFloats() {
+    for (const b of this.root.querySelectorAll('.floats .float')) {
+      const f = this.floats.get(b.dataset.fid);
+      if (!f) continue;
+      b.style.left = `${Math.min(Math.max(f.x, 60 - f.w), innerWidth - 60)}px`;
+      b.style.top = `${Math.max(0, Math.min(f.y, innerHeight - 30))}px`;
+    }
+  }
+
   renderPanel() {
     const p = this.$('.panel');
     p.hidden = !this.panelOpen;
@@ -1236,9 +1271,7 @@ class PinpointOverlay extends HTMLElement {
     p.classList.toggle('left', !this.floating && this.dock === 'left');
     p.classList.toggle('float', this.floating);
     p.style.width = `${this.width}px`;
-    Object.assign(p.style, this.floating
-      ? { left: `${this.rail.x}px`, top: `${this.rail.y}px`, height: `${Math.min(this.rail.h, innerHeight)}px` }
-      : { left: '', top: '', height: '' });
+    this.placeRail();
     const t = this.t;
     const near = this.rail.x + this.width / 2 < innerWidth / 2 ? 'left' : 'right';
     const tabs = `<div class="tabs" role="tablist">${[['comments', t.comments], ['notes', t.notes]].map(([v, name]) => `<button type="button" role="tab" data-a="view" data-v="${v}" aria-selected="${this.view === v}">${esc(name)}</button>`).join('')}</div>`;
@@ -1300,7 +1333,7 @@ class PinpointOverlay extends HTMLElement {
     const hidden = isFloat || editing || this.expanded.has(c.id) ? 0 : Math.max(0, entries.length - THREAD_TAIL);
     const more = !isFloat && entries.length > THREAD_TAIL && !editing
       ? `<button type="button" class="older" data-a="older">${hidden ? `${icon(CHEVRON_RIGHT, 16)}${esc(t.older(hidden))}` : `${icon(EXPAND_MORE, 16)}${esc(t.fewer)}`}</button>` : '';
-    return `<article class="card${!isFloat && c.id === this.selected ? ' sel' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
+    return `<article class="card${!isFloat && c.id === this.selected ? ' sel' : ''}${c.status === 'resolved' ? ' resolved' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
       <header><span class="badge">${esc(badge(c))}${isCustomType(c.type) ? '' : ` ${esc(label(c.type, this.lang))}`}</span>
         ${c.draft ? `<span class="tag draft">${esc(t.draft)}</span>` : ''}${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
         <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
@@ -1460,7 +1493,7 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 
 .tabs button { border-color: transparent; background: none; color: #64748b; font-weight: 600; padding: 4px 6px; }
 .tabs button[aria-selected="true"] { color: #0f172a; box-shadow: inset 0 -2px 0 #0f172a; border-radius: 6px 6px 0 0; }
 .notes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px; }
-.notes textarea { flex: 1; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; padding: 8px; }
+.notes textarea { flex: 1; overscroll-behavior: contain; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; padding: 8px; }
 .nfoot { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; font-size: 12px; color: #64748b; min-width: 0; }
 .nstate.warn { color: #b45309; }
 .nfile { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1470,7 +1503,7 @@ button.icon { padding: 3px 5px; line-height: 1; display: inline-flex; align-item
 button.withicon, button.ok, .older { display: inline-flex; align-items: center; gap: 3px; }
 button.withicon svg, button.ok svg, .older svg, button.icon svg { flex: none; display: block; }
 .opts { display: flex; gap: 14px; padding: 6px 10px; }
-.list { overflow: auto; padding: 0 10px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.list { overflow: auto; overscroll-behavior: contain; grid-auto-rows: max-content; padding: 0 10px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 .card { min-width: 0; background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--c); border-radius: 8px; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .card.sel { box-shadow: 0 0 0 2px #0f172a; }
 .card header { display: flex; gap: 6px; align-items: center; }
@@ -1505,6 +1538,7 @@ button.withicon svg, button.ok svg, .older svg, button.icon svg { flex: none; di
 .settle { display: flex; justify-content: flex-end; gap: 6px; }
 .card .settle .send { display: none; }
 .card.typing .settle .send { display: inline-block; }
+.card.resolved:not(.typing) > textarea:not(.edit, :focus) { display: none; } /* done: no empty reply field */
 .card.typing .settle > :not(.send) { display: none; }
 .checks { display: flex; gap: 14px; flex-wrap: wrap; }
 .older { justify-self: start; border: none; background: none; color: #2563eb; padding: 0; font-size: 12px; }
