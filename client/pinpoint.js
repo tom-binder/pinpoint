@@ -193,9 +193,9 @@ class PinpointOverlay extends HTMLElement {
       <aside class="panel" hidden></aside>
       <div class="fab" role="toolbar" aria-label="pinpoint">
         <button type="button" class="fb spark off" data-a="fab-status">${icon(SPARKLE, 18)}<span class="badge-n" hidden></span></button>
-        <button type="button" class="fb main" data-a="fab-comment" title="${esc(this.t.newComment)}" aria-label="${esc(this.t.newComment)}">${ADD_COMMENT_ICON}</button>
-        <button type="button" class="fb" data-a="fab-note" title="${esc(this.t.newNote)}" aria-label="${esc(this.t.newNote)}">${icon(NOTE)}</button>
-        <button type="button" class="fb rail" data-a="fab-rail" title="${esc(this.t.openRail)}" aria-label="${esc(this.t.openRail)}">${icon(PANEL_RIGHT)}<span class="count">0</span></button>
+        <button type="button" class="fb main" data-a="fab-comment" title="${esc(this.t.newComment)}" aria-label="${esc(this.t.newComment)}">${ADD_COMMENT_ICON}<span class="count">0</span></button>
+        <button type="button" class="fb note" data-a="fab-note" title="${esc(this.t.newNote)}" aria-label="${esc(this.t.newNote)}">${icon(NOTE)}<span class="count">0</span></button>
+        <button type="button" class="fb rail" data-a="fab-rail" title="${esc(this.t.openRail)}" aria-label="${esc(this.t.openRail)}">${icon(PANEL_RIGHT)}</button>
       </div>`;
     this.$ = (s) => this.root.querySelector(s);
     this.root.addEventListener('click', (e) => this.onAction(e));
@@ -247,10 +247,11 @@ class PinpointOverlay extends HTMLElement {
     addEventListener('hashchange', () => this.onRoute());
     new MutationObserver(() => this.schedule()).observe(document.body, { childList: true, subtree: true });
     this.load().then(() => this.jumpAfterLoad());
+    this.loadNotes();
     setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (!this.compose && !this.editing) this.load();
-      if (this.panelOpen && this.view === 'notes') this.loadNotes();
+      this.loadNotes(); // also with the panel closed: the button bar shows the count
     }, 4000);
     addEventListener('pagehide', () => this.saveNotes({ keepalive: true }));
   }
@@ -820,7 +821,6 @@ class PinpointOverlay extends HTMLElement {
 
   renderAll() {
     if (!this.compose) this.highlight(null);
-    this.$('.count').textContent = String(this.comments.filter((c) => OPEN_STATUSES.includes(c.status)).length);
     this.renderPins();
     this.renderPanel();
     this.renderFloats();
@@ -1213,6 +1213,7 @@ class PinpointOverlay extends HTMLElement {
   }
 
   renderNotesState() {
+    this.renderFab(); // note count
     const box = this.panelOpen && this.view === 'notes' && this.$('.panel .notes');
     if (!box) return;
     const n = this.notes, t = this.t;
@@ -1323,7 +1324,9 @@ class PinpointOverlay extends HTMLElement {
     sp.title = tip; sp.setAttribute('aria-label', tip);
     const b = sp.querySelector('.badge-n');
     b.hidden = !attention; b.textContent = String(attention);
-    this.$('.fab .rail').innerHTML = `${icon(this.dock === 'left' ? PANEL_LEFT : PANEL_RIGHT)}<span class="count">${this.$('.count')?.textContent || 0}</span>`;
+    this.$('.fab .main .count').textContent = String(this.comments.filter((c) => OPEN_STATUSES.includes(c.status)).length);
+    this.$('.fab .note .count').textContent = String((this.notes.text.match(/^- +\S/gm) || []).length); // one list line = one note
+    this.$('.fab .rail').innerHTML = icon(this.dock === 'left' ? PANEL_LEFT : PANEL_RIGHT);
   }
 
   /** Agent line (live status from the agent), counts that need someone, and the round: collect toggle + send button. */

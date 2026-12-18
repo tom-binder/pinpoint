@@ -30,7 +30,7 @@ Demo aus diesem Repo: `pinpoint serve --dir demo --store demo/comments.json --la
 
 **Alt+C** drücken (oder den Kommentar-Knopf) und ein beliebiges Element anklicken. Notiz schreiben, optional mit einem Präfix am Anfang, und mit **⌘/Strg+Enter** speichern. Mit **Shift+Klick** sammelst du mehrere Elemente für einen Kommentar, vorher oder während du schreibst; der Pin sitzt am ersten, Linien führen zu allen.
 
-**Die Knopfleiste** (unten rechts): Das Sparkle zeigt den Agenten – violett, während er arbeitet, grün, wenn er bereit ist, orange, wenn er auf dich wartet oder Rückfragen oder Prüfpunkte hat (mit Zahl), grau, wenn er nicht verbunden ist; ein Klick öffnet die Kommentare. Dann: neuer Kommentar, neue Notiz (öffnet den Notizen-Tab mit einer frischen Zeile) und das Kommentar-Panel mit der Zahl offener Kommentare. Pins haben die Form der Kommentar-Sprechblase in der Farbe ihres Typs; Entwürfe sind gestrichelt, umgesetzte grün gestreift.
+**Die Knopfleiste** (unten rechts): Das Sparkle zeigt den Agenten – violett, während er arbeitet, grün, wenn er bereit ist, orange, wenn er auf dich wartet oder Rückfragen oder Prüfpunkte hat (mit Zahl), grau, wenn er nicht verbunden ist; ein Klick öffnet die Kommentare. Dann: neuer Kommentar mit der Zahl offener Kommentare, neue Notiz mit der Zahl der Notizen (öffnet den Notizen-Tab mit einer frischen Zeile; jede Zeile, die mit `- ` beginnt, zählt als eine Notiz) und das Kommentar-Panel. Pins haben die Form der Kommentar-Sprechblase in der Farbe ihres Typs; Entwürfe sind gestrichelt, umgesetzte grün gestreift.
 
 ![Kommentar schreiben: der Editor an einem Button, der Typ-Chip, das Präfix D!: macht daraus einen Design-Blocker](docs/images/composer.png)
 
