@@ -241,6 +241,23 @@ test('drafts: hidden from agents until the round is sent', async () => {
   assert.throws(() => writeAgent(file, { state: 'sleeping' }), /Unknown agent state/);
 });
 
+test('drafts: an agent reply or another status ends the draft', () => {
+  const s = emptyStore();
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x) => createComment(s, { text: `D: ${x}`, draft: true }));
+  addReply(a, { text: 'done', origin: 'ai', status: 'implemented' });
+  addReply(b, { text: 'seen', origin: 'ai' });
+  setStatus(c, 'resolved', { human: true });
+  addReply(d, { text: 'a note to myself' });
+  assert.deepEqual([a, b, c, d].map((x) => [!!x.draft, !!x.sentAt]), [[false, true], [false, true], [false, true], [true, false]]);
+
+  // stores written before this rule are healed when read; open drafts stay drafts
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pp-')), 'c.json');
+  a.draft = true; delete a.sentAt;
+  writeStore(file, s);
+  const [a2, , , d2] = readStore(file).comments;
+  assert.deepEqual([a2.draft, a2.sentAt, d2.draft], [undefined, a.updatedAt, true]);
+});
+
 test('api: round sends drafts, agent status rides along with the comments', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
   const store = path.join(dir, 'c.json');

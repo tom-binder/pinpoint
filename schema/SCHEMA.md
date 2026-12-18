@@ -43,7 +43,7 @@ Only known aliases (and custom types in use) count: `E-Mail: …` or `Da: …` s
 
 Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented`, `erledigt`/`closed` → `resolved`.
 
-**Drafts:** a comment with `"draft": true` is still being collected by the designer: agents and exports for agents leave it out. Sending (panel “Send round”, `pinpoint send`, API `POST /__pinpoint/api/round` or `PATCH {draft:false}`) removes the field and sets `sentAt`. Only `open` comments can be drafts. Additive field – still `pinpoint/1`.
+**Drafts:** a comment with `"draft": true` is still being collected by the designer: agents and exports for agents leave it out. Sending (panel “Send round”, `pinpoint send`, API `POST /__pinpoint/api/round` or `PATCH {draft:false}`) removes the field and sets `sentAt`. Only `open` comments can be drafts: an agent's reply or any other status sends the comment as well. Additive field – still `pinpoint/1`.
 
 **Agent status** is not part of the store: `<store>.agent.json` holds `{ state: idle|working|waiting, comment?, note?, name?, connected?, updatedAt, heartbeatAt }`, written by `pinpoint agent`, the channel, or `PUT /__pinpoint/api/agent`.
 

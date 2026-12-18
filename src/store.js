@@ -17,6 +17,7 @@ export function readStore(file) {
   const data = JSON.parse(raw); // a broken file must fail loudly, never be overwritten silently
   if (!Array.isArray(data.comments)) throw new Error(`${file}: "comments" is not an array`);
   data.schema ||= SCHEMA_ID;
+  for (const c of data.comments) if (isDraft(c) && c.status !== 'open') { delete c.draft; c.sentAt ||= c.updatedAt; } // only open comments are drafts (older stores)
   data.nextNumber ||= data.comments.reduce((m, c) => Math.max(m, c.number || 0), 0) + 1;
   return data;
 }
@@ -83,6 +84,7 @@ export function setStatus(c, status, { human = false } = {}) {
   if (!s) throw httpError(400, `Unknown status "${status}" – use ${STATUSES.join(', ')}`);
   if (s === 'resolved' && !human) throw httpError(403, 'Only a human sets "resolved" – agents use "implemented"');
   c.status = s;
+  if (s !== 'open') send(c); // someone acted on it: no longer a draft
   c.updatedAt = new Date().toISOString();
 }
 
@@ -90,6 +92,7 @@ export function addReply(c, { text, origin = 'human', author, status }, opts = {
   const t = String(text || '').trim();
   if (!t) throw httpError(400, 'Reply must not be empty');
   c.replies.push({ id: id('r'), origin: origin === 'ai' ? 'ai' : 'human', author: author || undefined, text: t, createdAt: new Date().toISOString() });
+  if (origin === 'ai') send(c); // the agent has seen it
   if (status) setStatus(c, status, opts);
   else if (c.status === 'question' && origin !== 'ai') c.status = 'open'; // designer answered a question
   c.updatedAt = new Date().toISOString();
