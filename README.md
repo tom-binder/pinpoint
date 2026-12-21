@@ -74,7 +74,7 @@ A `!` before the colon (`D!:`, `C!:`, `[AI-L!]`) marks a **blocker**: this must 
 
 ### Panel and statuses
 
-The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. Each thread has replies and a status; under the reply field sits **Resolve** (with a check icon), which turns into **Reply** as soon as you type (the status menu still sets any status); on a resolved thread the empty reply field is hidden until you reopen it; delete hides behind the trash icon and asks once more. The element under the thread's heading (e.g. *Button "Notify me"*) is a link: a click scrolls to the element and selects the thread, even on another page; Cmd/Ctrl-click or "Copy link" gives you its deep link.
+The panel lists comments by status (open · all · resolved), optionally for the current page only. A line connects the selected thread to its element, and the composer to the element you clicked. The composer opens beside its element and clear of the panel; drag it by its top line, resize it from its bottom-right corner (the text field grows with it; the size is remembered). Reply fields grow with what you type. Each thread has replies and a status; under the reply field sits **Resolve** (with a check icon), which turns into **Reply** as soon as you type (the status menu still sets any status); on a resolved thread the empty reply field is hidden until you reopen it; delete hides behind the trash icon and asks once more. The element under the thread's heading (e.g. *Button "Notify me"*) is a link: a click scrolls to the element and selects the thread, even on another page; Cmd/Ctrl-click or "Copy link" gives you its deep link.
 
 **Keeping the page visible.** Pull the panel away by its header, or use the float button, and it becomes a window you move and resize freely; push it a little (8 px) past the left or right screen edge – a blue frame shows where – and drop it, and it docks there. Docked, its inner edge sets the width. All of this is remembered. When you select a thread whose element sits under the panel, the panel moves to the other side for that view. **Compact** shows one line per thread – number, type, element, start of the text – and expands only the selected one. Opening one folds the one that was open, and the line you clicked stays under the pointer.
 
@@ -108,7 +108,7 @@ By default the panel has **“Collect, then send”** on: new comments are **dra
 
 ### What the agent is doing
 
-A status line at the top of the panel shows **“Claude is working on #7 · Adjusting spacing”**, “Claude is waiting for you” or “Claude ready”, plus what is queued, how many questions wait for you and what is ready to check. The green dot means connected live (channel, below). Agents without the channel report through the CLI:
+A status line at the top of the panel shows **“Claude is working on #7 · Adjusting spacing”**, “Claude is waiting for you” or “Claude ready”, plus what is queued, how many questions wait for you and what is ready to check. The green dot means connected live (channel, below); it turns violet and pulses while the agent works, and the pin and card of the comment it is on pulse along. The chevron folds the status area down to the round controls, keeping the dot and the count of questions and things to check on the unfold button (remembered). Agents without the channel report through the CLI:
 
 ```bash
 pinpoint agent working 7 "Adjusting spacing"   # or: idle, waiting

@@ -11,7 +11,7 @@ const JUMP_KEY = 'pinpoint:jump';
 const LIST_END = 80; // px of free space below the last card
 const FOLD_MS = 220; // opening and folding a card in the panel
 const DOCK_AT = 8; // px the floating panel must be pushed past the window edge to offer docking
-const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes', floating, rail: { x, y, h } }
+const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes', floating, rail: { x, y, h }, statusOpen, composer: { w, h } }
 const FLOATS_KEY = 'pinpoint:floats'; // { [comment id]: { x, y, w, h, folded } } – comment boxes opened from their pin
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
@@ -26,7 +26,7 @@ const UI = {
     offline: 'pinpoint server not reachable – comments are not saved.', blocker: 'Blocker', close: 'Close',
     pick: 'Pick a type', screenLabel: 'Screen',
     draft: 'Draft', collect: 'Collect, then send', collectHint: 'New comments stay drafts until you send the round – the agent does not see them yet',
-    sendRound: (n) => `Send round (${n})`, sendOne: 'Send now', noDrafts: 'No drafts',
+    sendRound: (n) => `Send round (${n})`, sendOne: 'Send now', noDrafts: 'No drafts', statusMore: 'Show agent status', statusLess: 'Hide agent status', resizeComposer: 'Drag to resize',
     agentOff: 'Agent not connected live', agentOffHint: 'Sent comments are picked up on the agent’s next check',
     agentIdle: (a) => `${a} ready`, agentWorking: (a, n) => `${a} is working on #${n}`, agentBusy: (a) => `${a} is working`, agentWaiting: (a) => `${a} is waiting for you`,
     queue: (n) => `${n} waiting`, questions: (n) => `${n} question${n === 1 ? '' : 's'} for you`, review: (n) => `${n} to check`,
@@ -47,7 +47,7 @@ const UI = {
     offline: 'pinpoint-Server nicht erreichbar – Kommentare werden nicht gespeichert.', blocker: 'Blocker', close: 'Schließen',
     pick: 'Typ wählen', screenLabel: 'Screen',
     draft: 'Entwurf', collect: 'Sammeln, dann senden', collectHint: 'Neue Kommentare bleiben Entwürfe, bis du die Runde sendest – der Agent sieht sie noch nicht',
-    sendRound: (n) => `Runde senden (${n})`, sendOne: 'Jetzt senden', noDrafts: 'Keine Entwürfe',
+    sendRound: (n) => `Runde senden (${n})`, sendOne: 'Jetzt senden', noDrafts: 'Keine Entwürfe', statusMore: 'Agent-Status zeigen', statusLess: 'Agent-Status ausblenden', resizeComposer: 'Ziehen für andere Größe',
     agentOff: 'Agent nicht live verbunden', agentOffHint: 'Gesendete Kommentare holt der Agent bei seiner nächsten Abfrage',
     agentIdle: (a) => `${a} bereit`, agentWorking: (a, n) => `${a} arbeitet an #${n}`, agentBusy: (a) => `${a} arbeitet`, agentWaiting: (a) => `${a} wartet auf dich`,
     queue: (n) => `${n} in der Warteschlange`, questions: (n) => `${n} Rückfrage${n === 1 ? '' : 'n'} an dich`, review: (n) => `${n} zu prüfen`,
@@ -171,6 +171,8 @@ class PinpointOverlay extends HTMLElement {
     this.rail = { x: 80, y: 60, h: Math.round(innerHeight * 0.7), ...(prefs.rail || {}) };
     this.compact = !!prefs.compact;
     this.collect = prefs.collect !== false; // new comments are drafts until the round is sent
+    this.statusOpen = prefs.statusOpen !== false; // status area in the panel: agent line and counts shown
+    this.composerSize = prefs.composer && Number(prefs.composer.w) ? { w: Number(prefs.composer.w), h: Number(prefs.composer.h) || 0 } : null; // resized by hand
     this.view = prefs.view === 'notes' ? 'notes' : 'comments'; // panel tab
     this.notes = { text: '', version: null, file: '', loaded: false, dirty: false, saving: false, offline: false, conflict: null };
     this.agent = null; // agent status from <store>.agent.json
@@ -182,7 +184,7 @@ class PinpointOverlay extends HTMLElement {
   }
 
   savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact, collect: this.collect, view: this.view, floating: this.floating, rail: this.rail })); } catch {}
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ dock: this.dockPref, width: this.width, compact: this.compact, collect: this.collect, view: this.view, floating: this.floating, rail: this.rail, statusOpen: this.statusOpen, composer: this.composerSize })); } catch {}
   }
 
   connectedCallback() {
@@ -227,6 +229,8 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('mousedown', (e) => { if (e.target.closest('.menu')) e.preventDefault(); }); // keep focus in the chip
     this.root.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.grip')) return this.startResize(e);
+      if (e.target.closest('.composer .cgrip')) return this.dragComposer(e, true);
+      if (e.target.closest('.composer .who')) return this.dragComposer(e, false);
       if (e.target.closest('.panel .rh')) return this.dragRail(e, e.target.closest('.rh').dataset.e);
       if (e.target.closest('.panel .head') && !e.target.closest('button, select, a, input, textarea, [role="tab"]')) return this.dragRail(e, 'move');
       const box = e.target.closest('.floats .float'); // not the floating panel: it has the class too and must keep its layer
@@ -477,30 +481,72 @@ class PinpointOverlay extends HTMLElement {
       <textarea rows="4" placeholder="${esc(this.t.placeholder)}"></textarea>
       <div class="checks"><label class="row"><input type="checkbox" data-f="blocker"> ${esc(this.t.blocker)}</label>
         <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label></div>
-      <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>`;
+      <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>
+      <div class="cgrip" title="${esc(this.t.resizeComposer)}" aria-hidden="true"></div>`;
     this.renderWho();
+    c.style.width = this.composerSize ? `${this.composerSize.w}px` : '';
+    c.style.height = this.composerSize?.h ? `${this.composerSize.h}px` : '';
     c.hidden = false;
-    const pos = this.besideRect(el.getBoundingClientRect(), c.offsetWidth || 340, c.offsetHeight || 240, x, y);
-    c.style.left = `${pos.left}px`;
-    c.style.top = `${pos.top}px`;
+    this.placeComposer(x, y);
     this.setType('design');
     this.renderLinks();
     c.querySelector('textarea').focus();
   }
 
+  /** Put the open composer next to its element, clear of the panel (x, y: where the element was clicked). */
+  placeComposer(x, y) {
+    const c = this.$('.composer'), el = this.compose?.el;
+    if (!el || c.hidden) return;
+    const r = el.getBoundingClientRect();
+    const pos = this.besideRect(r, c.offsetWidth || 340, c.offsetHeight || 240, x ?? r.left + r.width / 2, y ?? r.top + r.height / 2);
+    c.style.left = `${pos.left}px`;
+    c.style.top = `${pos.top}px`;
+  }
+
   /** Place a box of w×h next to rect r (right, left, below, above) so the element stays visible; else near the click. */
   besideRect(r, w, h, x, y) {
     const gap = 72, m = 8;
-    // The open panel is off limits, so the composer never covers the thread list.
+    // The open panel is off limits, so the composer never covers the thread list (nor the floating panel's header).
     const lo = this.panelOpen && !this.floating && this.dock === 'left' ? this.panelWidth() : 0;
     const hi = this.panelOpen && !this.floating && this.dock === 'right' ? innerWidth - this.panelWidth() : innerWidth;
+    const rail = this.panelOpen && this.floating ? this.$('.panel').getBoundingClientRect() : null;
+    const free = (p) => !rail || p.left + w <= rail.left || p.left >= rail.right || p.top + h <= rail.top || p.top >= rail.bottom;
     const clampTop = (t) => Math.min(Math.max(m, t), innerHeight - h - m);
     const clampLeft = (l) => Math.min(Math.max(lo + m, l), hi - w - m);
-    if (r.right + gap + w + m <= hi) return { left: r.right + gap, top: clampTop(r.top - 40) };
-    if (r.left - gap - w - m >= lo) return { left: r.left - gap - w, top: clampTop(r.top - 40) };
-    if (r.bottom + gap + h + m <= innerHeight) return { left: clampLeft(r.left), top: r.bottom + gap };
-    if (r.top - gap - h - m >= 0) return { left: clampLeft(r.left), top: r.top - gap - h };
-    return { left: clampLeft(x + 12), top: clampTop(y + 12) };
+    const tries = [
+      r.right + gap + w + m <= hi && { left: r.right + gap, top: clampTop(r.top - 40) },
+      r.left - gap - w - m >= lo && { left: r.left - gap - w, top: clampTop(r.top - 40) },
+      r.bottom + gap + h + m <= innerHeight && { left: clampLeft(r.left), top: r.bottom + gap },
+      r.top - gap - h - m >= 0 && { left: clampLeft(r.left), top: r.top - gap - h },
+      // beside the floating panel, still close to the element
+      rail && rail.right + m + w + m <= hi && { left: rail.right + m, top: clampTop(r.top - 40) },
+      rail && rail.left - m - w - m >= lo && { left: rail.left - m - w, top: clampTop(r.top - 40) },
+    ].filter(Boolean);
+    return tries.find(free) || tries[0] || { left: clampLeft(x + 12), top: clampTop(y + 12) };
+  }
+
+  /** Composer: drag it by its header, or resize it by the corner grip (the size is kept for the next comment). */
+  dragComposer(e, resize) {
+    e.preventDefault();
+    const c = this.$('.composer'), r0 = c.getBoundingClientRect(), start = { x: e.clientX, y: e.clientY };
+    const move = (ev) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      if (resize) {
+        c.style.width = `${Math.round(Math.max(280, Math.min(r0.width + dx, innerWidth - r0.left - 8)))}px`;
+        c.style.height = `${Math.round(Math.max(220, Math.min(r0.height + dy, innerHeight - r0.top - 8)))}px`;
+      } else {
+        c.style.left = `${Math.round(Math.min(Math.max(8 - r0.width + 60, r0.left + dx), innerWidth - 60))}px`;
+        c.style.top = `${Math.round(Math.min(Math.max(0, r0.top + dy), innerHeight - 40))}px`;
+      }
+      this.renderLinks();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true);
+      if (resize) { this.composerSize = { w: c.offsetWidth, h: c.offsetHeight }; this.savePrefs(); }
+      c.querySelector('textarea')?.focus();
+    };
+    addEventListener('pointermove', move, true);
+    addEventListener('pointerup', up, true);
   }
 
   setType(type) {
@@ -633,6 +679,7 @@ class PinpointOverlay extends HTMLElement {
       return;
     }
     if (e.target.matches('.card > textarea:not(.edit)')) e.target.closest('.card').classList.toggle('typing', !!e.target.value.trim());
+    if (e.target.matches('.card textarea')) grow(e.target);
     if (e.target.matches('.composer .chip') && this.typeMenu) {
       this.typeMenu = { q: e.target.value, i: 0 };
       this.renderTypeMenu();
@@ -713,14 +760,15 @@ class PinpointOverlay extends HTMLElement {
       const c = this.comments.find((x) => x.id === id);
       if (c?.target?.route === currentRoute()) this.show(id);
     }
-    else if (a === 'dock') { this.dock = this.dockPref = this.dock === 'right' ? 'left' : 'right'; this.savePrefs(); this.renderAll(); }
+    else if (a === 'dock') { this.dock = this.dockPref = this.dock === 'right' ? 'left' : 'right'; this.savePrefs(); this.renderAll(); this.clearComposer(); }
     else if (a === 'float') {
       const r = this.$('.panel').getBoundingClientRect();
       if (this.floating) this.dockTo(r.left + r.width / 2 < innerWidth / 2 ? 'left' : 'right');
-      else { this.rail = { x: Math.round(Math.max(8, r.left - 40)), y: 60, h: Math.round(Math.min(innerHeight - 120, innerHeight * 0.75)) }; this.floating = true; this.savePrefs(); this.renderAll(); }
+      else { this.rail = { x: Math.round(Math.max(8, r.left - 40)), y: 60, h: Math.round(Math.min(innerHeight - 120, innerHeight * 0.75)) }; this.floating = true; this.savePrefs(); this.renderAll(); this.clearComposer(); }
     }
     else if (a === 'float-unlink') { this.unlink(id); }
     else if (a === 'round') this.call('POST', '/__pinpoint/api/round');
+    else if (a === 'status-toggle') { this.statusOpen = !this.statusOpen; this.savePrefs(); this.renderStatus(); this.$('.panel [data-a="status-toggle"]')?.focus(); }
     else if (a === 'sendone') this.call('PATCH', `${API}/${id}`, { draft: false });
     else if (a === 'resolve') this.call('PATCH', `${API}/${id}`, { status: 'resolved' });
     else if (a === 'reopen') this.call('PATCH', `${API}/${id}`, { status: 'open' });
@@ -747,6 +795,7 @@ class PinpointOverlay extends HTMLElement {
   togglePanel(force) {
     this.panelOpen = force ?? !this.panelOpen;
     this.renderAll();
+    this.clearComposer();
   }
 
   show(id) {
@@ -892,7 +941,15 @@ class PinpointOverlay extends HTMLElement {
       pins.push(`<button class="${cls}" data-a="pin" data-id="${c.id}" style="left:${Math.max(4, Math.min(x, innerWidth - w - 8))}px;top:${Math.max(4, y)}px;width:${w + 4}px;--c:${color}" title="#${c.number} ${esc(c.text.slice(0, 80))}"><svg width="${w + 4}" height="${h + 10}" viewBox="-2 -2 ${w + 4} ${h + 10}" aria-hidden="true">${done}<path d="${bubble(w, h)}" fill="${fill}"/></svg><span>${esc(label)}</span></button>`);
     }
     this.$('.pins').innerHTML = pins.join('');
+    this.markWorking();
     this.renderLinks();
+  }
+
+  /** The comments the agent is on right now: its pin and card pulse (status "in progress", or the one it reports). */
+  markWorking() {
+    const a = this.agent && !this.agent.stale ? this.agent : null;
+    const ids = new Set(this.comments.filter((c) => !c.draft && (c.status === 'in_progress' || (a?.state === 'working' && a.comment === c.number))).map((c) => c.id));
+    for (const el of this.root.querySelectorAll('.pin[data-id], .card[data-id]')) el.classList.toggle('working', ids.has(el.dataset.id));
   }
 
   /** Connector lines: composer → element being commented, selected thread in the panel → its element (or pin). */
@@ -996,7 +1053,7 @@ class PinpointOverlay extends HTMLElement {
       b.querySelector('header')?.setAttribute('title', this.t.moveBox);
       if (zs.get(id)) b.style.zIndex = zs.get(id);
       const ta = b.querySelector('.card > textarea:not(.edit)');
-      if (ta && typed.get(id)) { ta.value = typed.get(id); ta.closest('.card').classList.add('typing'); }
+      if (ta && typed.get(id)) { ta.value = typed.get(id); ta.closest('.card').classList.add('typing'); grow(ta); }
       const th = b.querySelector('.thread');
       if (th) th.scrollTop = th.scrollHeight - th.clientHeight - (scrolls.get(id) || 0); // stay at the newest entry
     }
@@ -1113,6 +1170,17 @@ class PinpointOverlay extends HTMLElement {
     this.savePrefs();
     this.$('.dockhint').hidden = true;
     this.renderAll();
+    this.clearComposer();
+  }
+
+  /** The panel moved onto the open composer: move the composer next to its element again (the draft stays). */
+  clearComposer() {
+    const c = this.$('.composer');
+    if (!this.compose || c.hidden || !this.panelOpen) return;
+    const a = c.getBoundingClientRect(), b = this.$('.panel').getBoundingClientRect();
+    if (a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom) return;
+    this.placeComposer();
+    this.renderLinks();
   }
 
   /** Drag the panel by its header (a docked panel comes loose after a short pull; at a screen edge it docks), or resize a floating one. */
@@ -1159,6 +1227,7 @@ class PinpointOverlay extends HTMLElement {
       if (side) return this.dockTo(side);
       this.savePrefs(); this.saveFloats();
       if (loose) this.renderPanel();
+      this.clearComposer();
     };
     addEventListener('pointermove', move, true);
     addEventListener('pointerup', up, true);
@@ -1282,9 +1351,9 @@ class PinpointOverlay extends HTMLElement {
     const cardOf = (id) => list.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
     for (const [id, text] of this.replies) {
       const card = cardOf(id), ta = card?.querySelector(':scope > textarea:not(.edit)');
-      if (ta) { ta.value = text; card.classList.add('typing'); }
+      if (ta) { ta.value = text; card.classList.add('typing'); grow(ta); }
     }
-    if (editing) { const ta = cardOf(editing.id)?.querySelector('textarea.edit'); if (ta) ta.value = editing.text; }
+    if (editing) { const ta = cardOf(editing.id)?.querySelector('textarea.edit'); if (ta) { ta.value = editing.text; grow(ta); } }
 
     // Scroll position in list coordinates without extra room; negative = the list starts lower.
     const top0 = list.getBoundingClientRect().top, held = hold && cardOf(hold.id);
@@ -1471,6 +1540,7 @@ class PinpointOverlay extends HTMLElement {
     this.$('.fab .main .count').textContent = String(this.comments.filter((c) => OPEN_STATUSES.includes(c.status)).length);
     this.$('.fab .note .count').textContent = String((this.notes.text.match(/^- +\S/gm) || []).length); // one list line = one note
     this.$('.fab .rail').innerHTML = icon(this.dock === 'left' ? PANEL_LEFT : PANEL_RIGHT);
+    this.markWorking();
   }
 
   /** Agent line (live status from the agent), counts that need someone, and the round: collect toggle + send button. */
@@ -1503,12 +1573,28 @@ class PinpointOverlay extends HTMLElement {
     const el = this.panelOpen && this.$('.panel .status');
     if (!el) return;
     const t = this.t;
-    const { state, line, live, counts, drafts } = this.agentInfo();
-    el.innerHTML = `<div class="agent ${state}"${state === 'off' ? ` title="${esc(t.agentOffHint)}"` : ''}><span class="dot${live ? ' live' : ''}"></span><span class="line">${esc(line)}</span></div>
+    const { state, line, live, counts, drafts, questions, review } = this.agentInfo();
+    const dot = `<span class="dot${live ? ' live' : ''}"></span>`;
+    const round = `<label class="row" title="${esc(t.collectHint)}"><input type="checkbox" data-f="collect"${this.collect ? ' checked' : ''}> ${esc(t.collect)}</label>
+        <button type="button" class="primary" data-a="round"${drafts ? '' : ' disabled'}>${esc(drafts ? t.sendRound(drafts) : t.noDrafts)}</button>`;
+    el.classList.toggle('shut', !this.statusOpen);
+    if (!this.statusOpen) { // folded: the agent's dot and what waits for you stay visible on the unfold button
+      const tip = [line, counts, t.statusMore].filter(Boolean).join(' · ');
+      el.innerHTML = `<div class="round"><button type="button" class="icon sopen agent ${state}" data-a="status-toggle" aria-expanded="false" title="${esc(tip)}" aria-label="${esc(tip)}">${icon(CHEVRON_RIGHT, 16)}${dot}${questions + review ? `<span class="badge-n">${questions + review}</span>` : ''}</button>
+        ${round}</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="agent ${state}"${state === 'off' ? ` title="${esc(t.agentOffHint)}"` : ''}>${dot}<span class="line">${esc(line)}</span>
+        <button type="button" class="icon less" data-a="status-toggle" aria-expanded="true" title="${esc(t.statusLess)}" aria-label="${esc(t.statusLess)}">${icon(EXPAND_MORE, 16)}</button></div>
       ${counts ? `<div class="counts">${esc(counts)}</div>` : ''}
-      <div class="round"><label class="row" title="${esc(t.collectHint)}"><input type="checkbox" data-f="collect"${this.collect ? ' checked' : ''}> ${esc(t.collect)}</label>
-        <button type="button" class="primary" data-a="round"${drafts ? '' : ' disabled'}>${esc(drafts ? t.sendRound(drafts) : t.noDrafts)}</button></div>`;
+      <div class="round">${round}</div>`;
   }
+}
+
+/** A reply or edit field grows with its text (up to its CSS max-height), and shrinks back when text is removed. */
+function grow(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`;
 }
 
 /** Path between two rects: leaves the side of `a` that faces `b`, enters `b` on the facing side; null if they overlap. */
@@ -1571,10 +1657,12 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .fb.spark.working { color: #7c3aed; }
 .fb.spark.working svg { animation: pp-pulse 1.2s ease-in-out infinite; }
 .fb.spark.waiting { color: #d97706; }
-.badge-n { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d97706; color: #fff; font-size: 10px; line-height: 16px; border: 1.5px solid #fff; }
+.badge-n { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; } /* 16 px incl. border: centered in flex, not by line-height */
 .banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 2147483002; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
-.composer { position: fixed; z-index: 2147483002; width: 340px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; gap: 8px; }
-.who { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer { position: fixed; z-index: 2147483002; width: 340px; min-width: 280px; min-height: 220px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; grid-template-rows: auto auto minmax(60px, 1fr) auto auto; gap: 8px; }
+.composer > textarea { resize: none; height: 100%; min-height: 60px; }
+.composer .cgrip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; border-bottom-right-radius: 10px; background: linear-gradient(135deg, transparent 50%, #94a3b8 50%, #94a3b8 58%, transparent 58%, transparent 70%, #94a3b8 70%, #94a3b8 78%, transparent 78%); }
+.who { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: move; user-select: none; }
 .typepick { position: relative; justify-self: start; }
 .chip { border: 1px solid var(--c); background: var(--c); color: #fff; border-radius: 12px; padding: 2px 10px; font-size: 12px; font-weight: 600; cursor: pointer; max-width: 300px; }
 .chip::placeholder { color: rgba(255,255,255,.85); font-weight: 400; }
@@ -1636,6 +1724,7 @@ button.withicon svg, button.ok svg, .older svg, button.icon svg { flex: none; di
 .float header { cursor: grab; }
 .float header:active { cursor: grabbing; }
 .float .mini { cursor: grab; }
+.card textarea { max-height: 40vh; overflow-y: auto; } /* grows with its text up to here (grow()) */
 .float .thread { flex: 1 1 auto; min-height: 0; max-height: 190px; overflow: auto; display: grid; gap: 6px; align-content: start; }
 .float.sized .thread { max-height: none; }
 .rh { position: absolute; z-index: 1; }
@@ -1676,7 +1765,20 @@ button.ok:hover { background: #16a34a; color: #fff; }
 .status .agent.waiting .line { color: #b45309; font-weight: 600; }
 .status .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; }
 .status .dot.live { background: #16a34a; }
-.status .agent.working .dot.live { animation: pp-pulse 1.2s ease-in-out infinite; }
+.status .agent.working .dot { background: #7c3aed; animation: pp-pulse 1.2s ease-in-out infinite; }
+.status .agent .less { margin-left: auto; flex: none; border-color: transparent; background: none; color: #64748b; }
+.status .agent .less svg { transform: rotate(180deg); }
+.status.shut { padding: 6px 8px; }
+.status .sopen { position: relative; flex: none; gap: 5px; padding: 4px 6px; border-color: transparent; background: none; color: #64748b; }
+.status .sopen:hover, .status .less:hover { background: #f1f5f9; color: #0f172a; }
+.status .sopen .badge-n { top: -5px; right: -7px; }
+.status.shut .round { flex-wrap: nowrap; }
+.status.shut .round label { margin-right: auto; min-width: 0; }
+.pin.working svg { animation: pp-glow 1.4s ease-in-out infinite; }
+.card.working { outline: 2px solid #7c3aed; outline-offset: 1px; animation: pp-ring 1.4s ease-in-out infinite; }
+@keyframes pp-glow { 50% { filter: drop-shadow(0 0 3px #7c3aed) drop-shadow(0 0 7px #a78bfa); } }
+@keyframes pp-ring { 50% { outline-color: rgba(124,58,237,.25); } }
+@media (prefers-reduced-motion: reduce) { .pin.working svg, .card.working, .status .dot, .fb.spark.working svg { animation: none; } }
 @keyframes pp-pulse { 50% { opacity: .35; } }
 .status .counts { color: #475569; font-size: 12px; }
 .status .round { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
