@@ -1,6 +1,10 @@
 node_modules/
 *.tmp-*
 *.agent.json
+*.server.json
+*.server.log
+*.server.lock
+*.channel.lock
 .DS_Store
 
 # local feedback notes (private)

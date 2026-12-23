@@ -64,6 +64,11 @@ export async function handle(req, res, opts) {
     return true;
   }
 
+  if (url === '/__pinpoint/server') { // lets `pinpoint start|stop|status` recognise its own server
+    send(res, 200, { instance: opts.instance || null });
+    return true;
+  }
+
   try {
     const human = req.headers['x-pinpoint-human'] === '1';
     if (url === '/__pinpoint/api/agent') {

@@ -340,7 +340,7 @@ test('channel: speaks MCP over stdio, pushes sent rounds and designer replies, t
     send({ id: 3, method: 'tools/call', params: { name: 'pinpoint_status', arguments: { number: 1, status: 'resolved' } } });
     assert.equal((await waitFor((m) => m.id === 3)).result.isError, true);
     send({ id: 4, method: 'tools/list' });
-    assert.deepEqual((await waitFor((m) => m.id === 4)).result.tools.map((t) => t.name), ['pinpoint_list', 'pinpoint_reply', 'pinpoint_status', 'pinpoint_agent']);
+    assert.deepEqual((await waitFor((m) => m.id === 4)).result.tools.map((t) => t.name), ['pinpoint_list', 'pinpoint_reply', 'pinpoint_status', 'pinpoint_agent', 'pinpoint_start', 'pinpoint_stop', 'pinpoint_server']);
   } finally {
     child.stdin.end();
     await new Promise((r) => child.on('close', r));

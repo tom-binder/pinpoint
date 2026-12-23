@@ -1657,7 +1657,7 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .fb.spark.working { color: #7c3aed; }
 .fb.spark.working svg { animation: pp-pulse 1.2s ease-in-out infinite; }
 .fb.spark.waiting { color: #d97706; }
-.badge-n { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; } /* 16 px incl. border: centered in flex, not by line-height */
+.badge-n { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #d97706; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; border: 1.5px solid #f59e0b; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; } /* 16 px incl. border: centered in flex, not by line-height */
 .banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 2147483002; background: #0f172a; color: #fff; padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
 .composer { position: fixed; z-index: 2147483002; width: 340px; min-width: 280px; min-height: 220px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: grid; grid-template-rows: auto auto minmax(60px, 1fr) auto auto; gap: 8px; }
 .composer > textarea { resize: none; height: 100%; min-height: 60px; }

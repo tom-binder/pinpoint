@@ -13,9 +13,9 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
-export function createServer({ target, dir, store, lang, notes }) {
+export function createServer({ target, dir, store, lang, notes, instance }) {
   if (!target === !dir) throw new Error('Give exactly one of --target <url> or --dir <folder>');
-  const opts = { store, lang, notes };
+  const opts = { store, lang, notes, instance };
   const t = target ? new URL(target) : null;
 
   const server = http.createServer(async (req, res) => {
@@ -54,7 +54,7 @@ function proxy(req, res, t, opts) {
   delete headers['if-none-match']; delete headers['if-modified-since']; // avoid 304 for cached, un-injected HTML
   const up = http.request({ hostname: t.hostname, port: t.port || 80, path: req.url, method: req.method, headers, autoSelectFamily: true }, (r) => {
     const h = { ...r.headers };
-    if (h.location) h.location = h.location.replace(t.origin, `http://${req.headers.host}`);
+    if (h.location) h.location = h.location.replace(t.origin, `${/^https\b/i.test(req.headers['x-forwarded-proto'] || '') ? 'https' : 'http'}://${req.headers.host}`);
     const isHtml = /text\/html/i.test(h['content-type'] || '');
     if (!isHtml) {
       res.writeHead(r.statusCode, h);

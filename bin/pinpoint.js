@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createServer } from '../src/server.js';
 import { readStore, writeStore, findComment, addReply, setStatus, createComment, sendRound, isDraft, writeAgent, agentPathFor, DEFAULT_STORE } from '../src/store.js';
 import { runChannel } from '../src/channel.js';
+import { startServer, stopServer, serverStatus, describeServer } from '../src/daemon.js';
 import { notesPathFor } from '../src/notes.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { OPEN_STATUSES, canonicalStatus, uiLang } from '../src/schema.js';
@@ -18,6 +19,12 @@ Usage
         Serve static HTML (e.g. key screens) with the overlay
         --host 127.0.0.1 keeps it on this machine (on a server: reach it through an SSH tunnel)
         --notes FILE: Markdown file behind the panel's Notes tab (default: <store>.notes.md)
+  pinpoint start [--target <url|port> | --dir <folder>] [--port N] [--host ADDR] [--store FILE] [--notes FILE] [--lang de|en]
+        Same server in the background, one per store; prints its address. Without options: as last time.
+        Port: derived from the project (4400–4499). Address: PINPOINT_PUBLIC_URL (HTTPS proxy, e.g.
+        https://my-server.ts.net:{port}/; environment or ~/.config/pinpoint/env), else Tailscale, else 127.0.0.1
+  pinpoint stop | pinpoint status
+        End the background server / say whether and where it runs
   pinpoint list [--status open|all|<s>,<s>] [--drafts] [--out FILE.md] [--json FILE.json] [--store FILE] [--lang de|en]
         Export comments as Markdown (default: open ones = open, question, in_progress, implemented;
         drafts the designer has not sent yet are left out unless --drafts)
@@ -63,7 +70,7 @@ try {
     const port = Number(flags.port || 4400);
     const target = flags.target && (String(flags.target).match(/^\d+$/) ? `http://localhost:${flags.target}` : String(flags.target));
     const notes = typeof flags.notes === 'string' ? path.resolve(flags.notes) : notesPathFor(store);
-    const server = createServer({ target, dir: flags.dir, store, notes, lang: flags.lang ? lang : undefined });
+    const server = createServer({ target, dir: flags.dir, store, notes, lang: flags.lang ? lang : undefined, instance: typeof flags.instance === 'string' ? flags.instance : undefined });
     const host = typeof flags.host === 'string' ? flags.host : undefined; // default: all interfaces, as before
     server.listen(port, host, () => {
       console.log(`pinpoint  http://${host && host !== '0.0.0.0' ? host : 'localhost'}:${port}  →  ${target || path.resolve(flags.dir)}${host ? `  (listening on ${host} only)` : ''}`);
@@ -72,6 +79,14 @@ try {
       console.log('comment   Alt+C or the 💬 button · Esc leaves comment mode');
     });
     server.on('error', (e) => fail(e.code === 'EADDRINUSE' ? `port ${port} is in use – try --port ${port + 1}` : e.message));
+  } else if (cmd === 'start') {
+    for (const k of ['target', 'dir', 'port', 'host', 'notes', 'lang']) if (flags[k] === true) fail(`--${k} needs a value`);
+    console.log(describeServer(await startServer(store, { target: flags.target, dir: flags.dir, port: flags.port, host: flags.host, notes: flags.notes, lang: flags.lang ? lang : undefined })));
+  } else if (cmd === 'stop') {
+    const r = await stopServer(store);
+    console.log(r.stopped ? `stopped  ${r.url}` : 'not running');
+  } else if (cmd === 'status' && !pos.length) {
+    console.log(describeServer(await serverStatus(store)));
   } else if (cmd === 'list') {
     const data = readStore(store);
     const want = !flags.status ? OPEN_STATUSES : flags.status === 'all' ? null : String(flags.status).split(',').map(canonicalStatus).filter(Boolean);
@@ -100,7 +115,7 @@ try {
     console.log(`#${c.number} ← reply (${c.status})`);
   } else if (cmd === 'status') {
     const [ref, s] = pos;
-    if (!ref || !s) fail('usage: pinpoint status <number> <status> [--human]');
+    if (!ref || !s) fail('usage: pinpoint status <number> <status> [--human]  (without arguments: the background server)');
     const data = readStore(store);
     const c = findComment(data, ref);
     setStatus(c, s, { human: !!flags.human });
@@ -118,7 +133,7 @@ try {
     const a = writeAgent(store, { state, comment, note: rest.length ? rest.join(' ') : '', name: flags.name });
     console.log(`agent ${a.state}${a.comment ? ` #${a.comment}` : ''}${a.note ? ` · ${a.note}` : ''}  (${path.relative(process.cwd(), agentPathFor(store))})`);
   } else if (cmd === 'channel') {
-    await runChannel({ store, lang });
+    await runChannel({ store, lang, serverLang: flags.lang ? lang : undefined });
   } else {
     fail(`unknown command "${cmd}" – see pinpoint help`);
   }

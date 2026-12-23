@@ -26,6 +26,25 @@ Kommentare landen in `reviews/pinpoint.json`, daneben ein lesbares Protokoll in 
 
 Demo aus diesem Repo: `pinpoint serve --dir demo --store demo/comments.json --lang de` → <http://localhost:4400>.
 
+### Im Hintergrund: start, stop, status
+
+```bash
+pinpoint start --target 5173   # oder --dir screens/; nennt die Adresse und kehrt zurück
+pinpoint status                # läuft es? wo?
+pinpoint stop
+pinpoint start                 # wie beim letzten Mal
+```
+
+Pro Projekt gibt es einen Server; ein zweites `start` nennt nur die Adresse des laufenden. Er läuft bis `stop`, unabhängig vom Terminal oder der Agent-Session, die ihn gestartet hat. Der Port wird aus dem Projekt abgeleitet (4400–4499, belegt: der nächste freie), die Adresse bleibt also gleich; `--port` überschreibt ihn.
+
+**Welche Adresse?** `--host` hat Vorrang. Sonst:
+
+1. `PINPOINT_PUBLIC_URL` ist gesetzt, z. B. `https://mein-server.ts.net:{port}/`: Davor steht ein HTTPS-Proxy (Caddy, `tailscale serve` …). pinpoint lauscht nur auf 127.0.0.1 und nennt diese Adresse; führt der Proxy nicht dorthin, warnt es. Einmal pro Rechner setzen, in der Umgebung oder als Zeile in `~/.config/pinpoint/env`.
+2. Der Rechner ist in einem Tailscale-Netz: pinpoint lauscht auf der Tailscale-Adresse und ist von deinen Geräten dort erreichbar (nicht über `localhost`; dafür `--host 127.0.0.1`).
+3. Sonst 127.0.0.1, mit dem SSH-Tunnel-Befehl für den Zugriff von anderswo.
+
+Zustand und Log liegen neben dem Store in `pinpoint.server.json` und `pinpoint.server.log`. Nicht committen; `pinpoint.server.*` in `.gitignore` aufnehmen.
+
 ## Kommentieren
 
 **Alt+C** drücken (oder den Kommentar-Knopf) und ein beliebiges Element anklicken. Notiz schreiben, optional mit einem Präfix am Anfang, und mit **⌘/Strg+Enter** speichern. Mit **Shift+Klick** sammelst du mehrere Elemente für einen Kommentar, vorher oder während du schreibst; der Pin sitzt am ersten, Linien führen zu allen.
@@ -136,6 +155,10 @@ claude --dangerously-load-development-channels server:pinpoint --remote-control 
 
 Beim ersten Start fragt Claude Code, ob es den MCP-Server nutzen soll und ob du den Entwicklungs-Channel wirklich willst. Grenzen: Channels sind eine Research Preview (Protokoll kann sich ändern), brauchen einen claude.ai-Login oder Console-Key, und Sessions, die `claude remote-control` im Server-Modus selbst startet, laden keinen Channel. Freigaben (Permission Relay) leitet pinpoint bewusst nicht weiter, weil jeder, der den Port erreicht, sie erteilen könnte.
 
+**pinpoint aus der Session starten.** Der Channel kann immer geladen sein: Solange kein Server läuft, wartet er still. Bitte Claude, pinpoint zu starten, zu stoppen oder nachzusehen, dann nutzt es `pinpoint_start`, `pinpoint_stop` und `pinpoint_server`, dasselbe wie die Befehle oben.
+
+**Zwei Sessions, ein Projekt:** Nur die erste bekommt die Kommentare. Die zweite meldet das einmal, bleibt passiv und übernimmt innerhalb von Sekunden, wenn die erste endet. Die Sperre ist `pinpoint.channel.lock` neben dem Store (`pinpoint.channel.lock` in `.gitignore`).
+
 ## Vite-Plugin (optional)
 
 In einem Vite-Projekt geht es auch ohne Proxy:
@@ -153,8 +176,8 @@ Das Overlay lädt nur in `vite dev`; Produktions-Builds bleiben sauber.
 | Option | Standard | |
 |---|---|---|
 | `--target <url\|port>` / `--dir <ordner>` | – | genau eins davon |
-| `--host` | alle Schnittstellen | Adresse zum Lauschen; mit `127.0.0.1` erreicht es nur dieser Rechner (oder ein SSH-Tunnel) |
-| `--port` | 4400 | Proxy-Port |
+| `--host` | alle Schnittstellen (`start`: siehe oben) | Adresse zum Lauschen; mit `127.0.0.1` erreicht es nur dieser Rechner (oder ein SSH-Tunnel) |
+| `--port` | 4400 (`start`: aus dem Projekt abgeleitet) | Proxy-Port |
 | `--store` | `reviews/pinpoint.json` | JSON-Quelle; Markdown-Protokoll daneben |
 | `--notes` | `<store>.notes.md` | Markdown-Datei hinter dem Tab „Notizen“ im Panel |
 | `--lang en\|de` | `PINPOINT_LANG`, `LANG` | Sprache von Protokoll und Overlay (sonst folgt das Overlay dem Browser) |
