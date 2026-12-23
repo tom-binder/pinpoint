@@ -128,3 +128,62 @@ export function label(key, lang = 'en', asStatus = false) {
 export function uiLang(tag) {
   return String(tag || '').toLowerCase().startsWith('de') ? 'de' : 'en';
 }
+
+// ---------- element names ----------
+// What an element is called in its component,
+// instead of its text. Only a display name: elements are still found by selector and text (see SCHEMA.md).
+// Order: data-ux, data-component, data-testid, BEM class (block__element). Without any of these there is no name.
+
+const ATTRS = ['data-ux', 'data-component', 'data-testid'];
+const WORD = '[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*';
+const BEM_ELEMENT = new RegExp(`^(${WORD})__(${WORD})(?:--[\\w-]+)?$`);
+const MAX_PATH = 4;
+const SEP = ' › ';
+
+const classesOf = (el) => (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
+const attrName = (el) => { for (const a of ATTRS) { const v = el.getAttribute(a)?.trim(); if (v) return v.slice(0, 80); } return null; };
+
+/** A BEM element class as { block, name } (modifier dropped), or null. Generated names (styled-components) do not count. */
+export function parseBem(cls) {
+  const m = /-sc-/.test(cls) ? null : cls.match(BEM_ELEMENT);
+  return m ? { block: m[1], name: `${m[1]}__${m[2]}` } : null;
+}
+
+const bemElement = (el) => { for (const c of classesOf(el)) { const b = parseBem(c); if (b) return b; } return null; };
+
+/** A plain class is a block only if the page has elements of it (blocks) or it carries its own modifier (card card--big). */
+function bemBlock(el, blocks) {
+  const cls = classesOf(el);
+  return cls.find((c) => !c.includes('__') && !c.includes('--') && (blocks.has(c) || cls.some((o) => o.startsWith(`${c}--`)))) || null;
+}
+
+/** All BEM blocks that have at least one element on the page. */
+export function pageBlocks(root) {
+  const out = new Set();
+  for (const el of root.querySelectorAll('[class*="__"]')) for (const c of classesOf(el)) { const b = parseBem(c); if (b) out.add(b.block); }
+  return out;
+}
+
+/** { name, path }: the element's own name (if any) and the components around it, outermost first. Empty parts are left out. */
+export function nameOf(el, blocks = new Set()) {
+  const own = attrName(el);
+  const bem = own ? null : bemElement(el);
+  const name = own || bem?.name || bemBlock(el, blocks);
+  const path = bem ? [bem.block] : [];
+  for (let cur = el.parentElement; cur && path.length < MAX_PATH; cur = cur.parentElement) {
+    const comp = attrName(cur) || bemBlock(cur, blocks) || bemElement(cur)?.block;
+    if (comp && comp !== path[0] && comp !== name) path.unshift(comp);
+  }
+  return { ...(name ? { name } : {}), ...(path.length ? { path } : {}) };
+}
+
+/** "product-card › price"; full: with all components around it. Without a name: role and label, in their component if known. */
+export function displayName(target, { full = false } = {}) {
+  const path = Array.isArray(target?.path) ? target.path : [];
+  const parent = path[path.length - 1];
+  const name = target?.name;
+  const own = name
+    ? (parent && name.startsWith(`${parent}__`) ? name.slice(parent.length + 2) : name)
+    : `${target?.role || target?.tag || ''} ${target?.label || ''}`.trim();
+  return [...(full ? path : path.slice(-1)), own].filter(Boolean).join(SEP);
+}

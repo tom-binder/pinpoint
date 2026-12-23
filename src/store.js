@@ -169,21 +169,30 @@ export function agentView(file, now = Date.now()) {
   return { ...a, stale: !(now - last < AGENT_STALE_MS) };
 }
 
+/** Element name and the components around it: short strings only. */
+function cleanName(o) {
+  if (typeof o.name === 'string' && o.name) o.name = o.name.slice(0, 80); else delete o.name;
+  const path = Array.isArray(o.path) ? o.path.filter((p) => typeof p === 'string' && p).slice(-4).map((p) => p.slice(0, 80)) : [];
+  if (path.length) o.path = path; else delete o.path;
+  return o;
+}
+
 function sanitizeTarget(t) {
   if (!t || typeof t !== 'object') return undefined;
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
   if (t.kind === 'figma') return { kind: 'figma', ...pick(t, ['fileKey', 'nodeId', 'frameId', 'nodeName']) };
   const out = {
     kind: t.kind === 'screen' ? 'screen' : 'element',
-    ...pick(t, ['url', 'route', 'pageTitle', 'selector', 'tag', 'role', 'label', 'section', 'textSnippet', 'rect', 'viewport', 'position', 'context']),
+    ...pick(t, ['url', 'route', 'pageTitle', 'selector', 'tag', 'role', 'label', 'name', 'path', 'section', 'textSnippet', 'rect', 'viewport', 'position', 'context']),
   };
   for (const k of ['label', 'section', 'textSnippet', 'pageTitle']) if (typeof out[k] === 'string') out[k] = out[k].slice(0, 200);
+  cleanName(out);
   // More elements on the same page that the comment is about (Shift+click); the pin stays on the first.
   if (out.kind === 'element' && Array.isArray(t.also) && t.also.length) {
     out.also = t.also.filter((a) => a && typeof a === 'object' && a.selector).slice(0, 20).map((a) => {
-      const o = pick(a, ['selector', 'tag', 'role', 'label', 'section', 'textSnippet', 'rect', 'position']);
+      const o = pick(a, ['selector', 'tag', 'role', 'label', 'name', 'path', 'section', 'textSnippet', 'rect', 'position']);
       for (const k of ['label', 'section', 'textSnippet']) if (typeof o[k] === 'string') o[k] = o[k].slice(0, 200);
-      return o;
+      return cleanName(o);
     });
     if (!out.also.length) delete out.also;
   }

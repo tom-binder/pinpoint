@@ -6,14 +6,14 @@ const T = {
   en: {
     title: 'Comments – export', comments: 'Comments', blockers: 'Blockers', byAi: 'by AI', open: 'open',
     cols: '| # | ID | Prefix | Type | Status | Element | Author | Date | Replies | Excerpt |',
-    element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', selector: 'Selector', also: 'Also', more: (n) => `+ ${n} more`,
+    element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', name: 'Name', within: 'in', selector: 'Selector', also: 'Also', more: (n) => `+ ${n} more`,
     snippet: 'Text', page: 'Page', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
     none: '_No comments._', figma: 'Figma node', comment: 'Comment', draft: 'draft',
   },
   de: {
     title: 'Kommentare – Export', comments: 'Kommentare', blockers: 'Blocker', byAi: 'von KI', open: 'offen',
     cols: '| # | ID | Präfix | Typ | Status | Element | Autor | Datum | Antworten | Kurztext |',
-    element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', selector: 'Selektor', also: 'Außerdem', more: (n) => `+ ${n} weitere`,
+    element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', name: 'Name', within: 'in', selector: 'Selektor', also: 'Außerdem', more: (n) => `+ ${n} weitere`,
     snippet: 'Text', page: 'Seite', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
     none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar', draft: 'Entwurf',
   },
@@ -77,6 +77,7 @@ export function renderMarkdown(store, { lang = 'en', comments } = {}) {
     out.push(`- **${t.element}:** ${elementOf(c, t)}`);
     const link = pageLink(g, c);
     if (link) out.push(`- **${t.page}:** [${String(g.pageTitle || g.route || link).replace(/[[\]]/g, '')}](${link})`);
+    if (g.name || g.path) out.push(`- **${t.name}:** ${[g.name && `\`${g.name}\``, g.path && `${t.within} ${g.path.map((p) => `\`${p}\``).join(' › ')}`].filter(Boolean).join(' ')}`);
     if (g.section) out.push(`- **${t.section}:** ${g.section}`);
     if (g.selector) out.push(`- **${t.selector}:** \`${g.selector}\``);
     for (const a of g.also || []) out.push(`- **${t.also}:** ${`${a.role || a.tag || ''} ${a.label || ''}`.replace(/\s+/g, ' ').trim()} (\`${a.selector}\`)`);

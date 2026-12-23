@@ -1,7 +1,7 @@
 // pinpoint · browser overlay (Web Component, Shadow DOM, no framework).
 // Loaded by the pinpoint server, the Vite plugin or a <script type="module" src="/__pinpoint/client.js"> tag.
 // Optional page context for exports: <html data-pinpoint-context="theme=dark,platform=ios">.
-import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode, customType, isCustomType } from '/__pinpoint/schema.js';
+import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode, customType, isCustomType, nameOf, displayName, pageBlocks } from '/__pinpoint/schema.js';
 
 const API = '/__pinpoint/api/comments';
 const NOTES_API = '/__pinpoint/api/notes';
@@ -20,7 +20,7 @@ const UI = {
     comment: 'Comment', comments: 'Comments', mode: 'Comment mode (Alt+C) – click an element, Shift+click for several, Esc to leave',
     placeholder: 'What should change? Prefix optional: D: … · C!: … · ?: …', screen: 'Whole screen',
     save: 'Save', cancel: 'Cancel', reply: 'Reply', replyPh: 'Reply …', resolve: 'Resolve', reopen: 'Reopen',
-    show: 'Go to element', open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?',
+    show: 'Go to element', wasNamed: (n) => `Named ${n} when commented`, open: 'Open page', others: (n) => `+ ${n} on other pages`, del: 'Delete', delConfirm: 'Really delete?',
     typeSearch: 'type to search or add', newType: (w) => `+ New type “${w}”`, compact: 'Compact', dock: 'Move panel to the other side', resize: 'Drag to resize', filterOpen: 'Open', filterAll: 'All', filterResolved: 'Resolved',
     filterHere: 'This page only', none: 'No comments.', notFound: 'element not found', ai: 'AI', you: 'Designer',
     offline: 'pinpoint server not reachable – comments are not saved.', blocker: 'Blocker', close: 'Close',
@@ -41,7 +41,7 @@ const UI = {
     comment: 'Kommentar', comments: 'Kommentare', mode: 'Kommentar-Modus (Alt+C) – Element anklicken, Shift+Klick für mehrere, Esc beendet',
     placeholder: 'Was soll sich ändern? Präfix optional: D: … · C!: … · ?: …', screen: 'Ganzer Screen',
     save: 'Speichern', cancel: 'Abbrechen', reply: 'Antworten', replyPh: 'Antwort …', resolve: 'Erledigt', reopen: 'Wieder öffnen',
-    show: 'Zum Element', open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?',
+    show: 'Zum Element', wasNamed: (n) => `Hieß beim Kommentieren ${n}`, open: 'Seite öffnen', others: (n) => `+ ${n} auf anderen Seiten`, del: 'Löschen', delConfirm: 'Wirklich löschen?',
     typeSearch: 'tippen zum Suchen oder Anlegen', newType: (w) => `+ Neuer Typ „${w}“`, compact: 'Kompakt', dock: 'Panel auf die andere Seite', resize: 'Ziehen für andere Breite', filterOpen: 'Offen', filterAll: 'Alle', filterResolved: 'Erledigt',
     filterHere: 'Nur diese Seite', none: 'Keine Kommentare.', notFound: 'Element nicht gefunden', ai: 'KI', you: 'Designer',
     offline: 'pinpoint-Server nicht erreichbar – Kommentare werden nicht gespeichert.', blocker: 'Blocker', close: 'Schließen',
@@ -193,7 +193,7 @@ class PinpointOverlay extends HTMLElement {
     this.t = UI[this.lang];
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>${STYLES}</style>
-      <div class="layer"><div class="hl" hidden></div><svg class="marks" aria-hidden="true"></svg><div class="pins"></div></div><svg class="links" aria-hidden="true"></svg>
+      <div class="layer"><div class="hl" hidden></div><div class="hlname" hidden></div><svg class="marks" aria-hidden="true"></svg><div class="pins"></div></div><svg class="links" aria-hidden="true"></svg>
       <div class="banner" hidden></div>
       <div class="floats"></div>
       <div class="dockhint" hidden></div>
@@ -364,6 +364,12 @@ class PinpointOverlay extends HTMLElement {
     return h1 ? `${R.main} ${this.q(textOf(h1).slice(0, 48))}` : undefined;
   }
 
+  /** Name of an element in its component (see src/schema.js); the page's BEM blocks are collected at most once a second. */
+  nameOf(el) {
+    if (!this.blocks || Date.now() - this.blocksAt > 1000) { this.blocks = pageBlocks(document); this.blocksAt = Date.now(); }
+    return nameOf(el, this.blocks);
+  }
+
   targetFor(el, x, y) {
     const R = ROLE[this.lang];
     const tag = el.tagName.toLowerCase();
@@ -378,7 +384,7 @@ class PinpointOverlay extends HTMLElement {
     return {
       kind: 'element', url: location.href, route: currentRoute(), pageTitle: document.title,
       selector: this.selectorFor(el), tag, role: (roleAttr && (R[roleAttr] || roleAttr)) || R[tag] || tag,
-      label: lbl || `<${tag}>`, section: this.section(el), textSnippet: snippet,
+      label: lbl || `<${tag}>`, ...this.nameOf(el), section: this.section(el), textSnippet: snippet,
       rect: { width: Math.round(r.width), height: Math.round(r.height) },
       viewport: { width: innerWidth, height: innerHeight },
       position: { xPct: +(x / innerWidth * 100).toFixed(1), yDoc: Math.round(y + scrollY) },
@@ -426,7 +432,7 @@ class PinpointOverlay extends HTMLElement {
 
   onMove(e) {
     if (!this.mode || (this.compose && !e.shiftKey)) return;
-    this.highlight(this.pickAt(e.clientX, e.clientY));
+    this.highlight(this.pickAt(e.clientX, e.clientY), true);
   }
 
   onPick(e) {
@@ -453,7 +459,8 @@ class PinpointOverlay extends HTMLElement {
   renderWho() {
     const c = this.compose, who = this.$('.composer .who');
     if (!c || !who) return;
-    who.textContent = `${c.target.role} · ${c.target.label}${c.also.length ? ` ${this.t.more(c.also.length)}` : ''}`;
+    who.title = `${displayName(c.target, { full: true })}\n${c.target.role} · ${c.target.label}`;
+    who.textContent = `${c.target.name || c.target.path ? displayName(c.target) : `${c.target.role} · ${c.target.label}`}${c.also.length ? ` ${this.t.more(c.also.length)}` : ''}`;
   }
 
   /** The elements a comment is about: its target and any `also` (same page). */
@@ -463,12 +470,20 @@ class PinpointOverlay extends HTMLElement {
     return [g, ...(g.also || []).map((a) => ({ kind: 'element', route: g.route, ...a }))].map((t) => this.resolve(t)).filter(Boolean);
   }
 
-  highlight(el) {
-    const hl = this.$('.hl');
+  /** Frame around an element; named: with its name and the components around it (comment mode). */
+  highlight(el, named = false) {
+    const hl = this.$('.hl'), tip = this.$('.hlname');
+    tip.hidden = !el || !named;
     if (!el) { hl.hidden = true; return; }
     const r = el.getBoundingClientRect();
     Object.assign(hl.style, { left: `${r.left - 2}px`, top: `${r.top - 2}px`, width: `${r.width + 4}px`, height: `${r.height + 4}px` });
     hl.hidden = false;
+    if (!named) return;
+    if (this.tipFor !== el) { this.tipFor = el; tip.textContent = displayName(this.targetFor(el, 0, 0), { full: true }); }
+    // Above the frame; below it if there is no room; inside if the element fills the window.
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const top = r.top - h - 4 >= 0 ? r.top - h - 4 : r.bottom + 4 + h <= innerHeight ? r.bottom + 4 : Math.max(4, r.top + 4);
+    Object.assign(tip.style, { left: `${Math.max(4, Math.min(r.left - 2, innerWidth - w - 4))}px`, top: `${top}px` });
   }
 
   openComposer(el, x, y, also = []) {
@@ -662,9 +677,9 @@ class PinpointOverlay extends HTMLElement {
     if (!c) return;
     const text = this.$('.composer textarea').value.trim();
     if (!text) return;
-    const extra = (el) => { const r = el.getBoundingClientRect(); const { selector, tag, role, label: lbl, section, textSnippet, rect, position } = this.targetFor(el, r.left + r.width / 2, r.top + r.height / 2); return { selector, tag, role, label: lbl, section, textSnippet, rect, position }; };
+    const extra = (el) => { const r = el.getBoundingClientRect(); const { selector, tag, role, label: lbl, name, path, section, textSnippet, rect, position } = this.targetFor(el, r.left + r.width / 2, r.top + r.height / 2); return { selector, tag, role, label: lbl, name, path, section, textSnippet, rect, position }; };
     const also = c.also.filter((el) => el.isConnected).map(extra);
-    const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, textSnippet: undefined, rect: undefined } : { ...c.target, ...(also.length ? { also } : {}) };
+    const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, name: undefined, path: undefined, textSnippet: undefined, rect: undefined } : { ...c.target, ...(also.length ? { also } : {}) };
     const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web', draft: this.collect });
     if (created) { this.closeComposer(); this.selected = created.id; this.renderAll(); }
   }
@@ -1492,15 +1507,20 @@ class PinpointOverlay extends HTMLElement {
   /** One thread as a card: in the panel, or inside a floating box (box = its state). */
   cardHtml(c, route = currentRoute(), box = null) {
     const t = this.t;
-    const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${c.target?.role || ''} ${c.target?.label || ''}${c.target?.also?.length ? ` ${t.more(c.target.also.length)}` : ''}`).trim();
+    // The name as it is on the page now; a comment from before a rename keeps its old one in the tooltip.
+    const found = c.target?.kind === 'element' && c.target.route === route ? this.resolve(c.target) : null;
+    const named = found ? { ...c.target, name: undefined, path: undefined, ...this.nameOf(found) } : c.target;
+    const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${displayName(named)}${c.target?.also?.length ? ` ${t.more(c.target.also.length)}` : ''}`).trim();
     const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
     const mini = (c) => `<article class="card mini${c.draft ? ' draft' : ''}" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}"${box ? ` title="${esc(t.unfold)}"` : ''}>
       <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</article>`;
     const isFloat = !!box;
     if (isFloat ? box.folded : this.folded.has(c.id) || (this.compact && c.id !== this.selected && c.id !== this.editing)) return mini(c);
-    const lost = c.target?.kind === 'element' && c.target.route === route && !this.resolve(c.target);
+    const lost = c.target?.kind === 'element' && c.target.route === route && !found;
     const other = !!c.target?.route && c.target.route !== route;
     const href = commentHref(c);
+    const was = c.target?.name && named.name !== c.target.name ? t.wasNamed(c.target.name) : '';
+    const tip = [other ? t.open : t.show, named?.name || named?.path ? `${c.target.role || ''} ${c.target.label || ''}`.trim() : '', was].filter(Boolean).join('\n');
     const confirm = this.pendingDelete === c.id;
     // Editable until someone acted on it: the designer's own draft or open comment without an agent reply.
     const editable = c.origin !== 'ai' && (c.draft || (c.status === 'open' && !c.replies.some((r) => r.origin === 'ai')));
@@ -1520,7 +1540,7 @@ class PinpointOverlay extends HTMLElement {
         ${editable && !editing ? `<button type="button" class="icon del" data-a="edit" title="${esc(t.edit)}" aria-label="${esc(t.edit)}">${icon(EDIT, 16)}</button>` : ''}
         <button type="button" class="icon del${confirm ? ' confirm' : ''}" data-a="delete" title="${esc(confirm ? t.delConfirm : t.del)}" aria-label="${esc(confirm ? t.delConfirm : t.del)}">${confirm ? esc(t.delConfirm) : icon(DELETE, 16)}</button>
         <button type="button" class="icon del" data-a="fold" title="${esc(t.fold)}" aria-label="${esc(t.fold)}">${icon(ARROW_UP, 16)}</button>${isFloat && box.group ? `<button type="button" class="icon del" data-a="float-unlink" title="${esc(t.unlink)}" aria-label="${esc(t.unlink)}">${icon(LINK_OFF, 14)}</button>` : ''}${isFloat ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</header>
-      <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(other ? t.open : t.show)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
+      <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(tip)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
       ${isFloat ? `<div class="thread">${entries.join('')}</div>` : `${more}${entries.slice(hidden).join('')}`}
       <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
       <div class="settle"><button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${icon(CHECK, 16)}${esc(t.resolve)}</button>`}</div></article>`;
@@ -1635,6 +1655,7 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .marks { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .links { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 2147483003; }
 .hl { position: fixed; border: 2px solid #2563eb; background: rgba(37,99,235,.08); border-radius: 4px; pointer-events: none; }
+.hlname { position: fixed; max-width: min(480px, calc(100vw - 8px)); padding: 2px 6px; border-radius: 4px; background: #2563eb; color: #fff; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .pin { position: fixed; pointer-events: auto; height: 30px; padding: 0; border: none; background: none; border-radius: 0; color: #fff; font-weight: 700; font-size: 12px; line-height: 1; }
 .pin svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
 .pin path { stroke: #fff; stroke-width: 2; stroke-linejoin: round; }

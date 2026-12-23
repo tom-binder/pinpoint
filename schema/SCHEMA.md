@@ -62,6 +62,7 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
       "kind": "element", "url": "…", "route": "/pattern/badge", "pageTitle": "…",
       "selector": "#main > section:nth-of-type(2) > dl", "tag": "dl", "role": "Key figures",
       "label": "\"Total terms 360 …\"", "section": "Section \"…\"", "textSnippet": "first 90 chars",
+      "name": "product-card__price", "path": ["product-grid", "product-card"], // optional, see "Element names"
       "rect": { "width": 1150, "height": 105 }, "viewport": { "width": 1440, "height": 900 },
       "position": { "xPct": 49.8, "yDoc": 436 }, "context": { "theme": "dark" },
       "also": [{ "selector": "…", "tag": "button", "role": "Button", "label": "…", "textSnippet": "…" }] // optional: more elements, same page
@@ -78,6 +79,8 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
 **Opening a comment's page:** path + query + hash of `url` (host and port ignored, so a proxy and a dev server both work), else `route`. Deep link: add `pinpoint=<number>` or `pinpoint=<id>` to the query; the overlay removes the parameter, loads the comment's page if needed and selects it.
 
 **Several elements** (Shift+click in the overlay): `target` is the first, `also` lists the others on the same page (up to 20, same fields as an element target without `url`/`route`/`viewport`/`context`). The pin sits on the first; lines lead to all.
+
+**Element names** (optional, display only): `name` is what the element is called in its component, `path` the components around it, outermost first (up to 4). Source, first match wins: `data-ux`, `data-component`, `data-testid`, BEM class (`block__element`, modifier dropped). Both are recorded when the comment is written; the overlay shows the current name if it has changed. `also` entries can have them too. Elements are never looked up by name.
 
 **Finding an element again** after code changes: `selector` first, accepted only if the element's text still starts with `textSnippet`; otherwise the first element with the same `tag` whose text starts with the snippet; otherwise the stored `position` (pin shown dashed as "element not found").
 

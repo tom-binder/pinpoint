@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { parsePrefix, canonicalType, canonicalStatus, customType, normalizeType, typeCode } from '../src/schema.js';
+import { parsePrefix, canonicalType, canonicalStatus, customType, normalizeType, typeCode, nameOf, displayName, parseBem } from '../src/schema.js';
 import { emptyStore, createComment, setStatus, addReply, readStore, writeStore, mdPathFor, customTypes, patchComment } from '../src/store.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { createServer } from '../src/server.js';
@@ -346,4 +346,29 @@ test('channel: speaks MCP over stdio, pushes sent rounds and designer replies, t
     await new Promise((r) => child.on('close', r));
   }
   assert.equal(JSON.parse(fs.readFileSync(store.replace(/\.json$/, '.agent.json'), 'utf8')).connected, false);
+});
+
+test('element names: data attributes before BEM, components as path', () => {
+  const el = (attrs, parentElement = null) => ({ parentElement, getAttribute: (k) => attrs[k] ?? null });
+  const blocks = new Set(['product-card', 'grid']);
+  const grid = el({ class: 'grid mt-4' });
+  const card = el({ class: 'grid__item product-card' }, grid);
+  const price = el({ class: 'text-sm product-card__price product-card__price--sale' }, el({ class: 'product-card__body' }, card));
+  assert.deepEqual(nameOf(price, blocks), { name: 'product-card__price', path: ['grid', 'product-card'] });
+  assert.equal(displayName(nameOf(price, blocks)), 'product-card › price');
+  assert.equal(displayName(nameOf(price, blocks), { full: true }), 'grid › product-card › price');
+  assert.deepEqual(nameOf(el({ class: 'x__y', 'data-testid': 'buy', 'data-ux': 'Buy' }, card), blocks), { name: 'Buy', path: ['grid', 'product-card'] });
+  assert.equal(displayName({ role: 'Button', label: '"Book"', ...nameOf(el({}, card), blocks) }), 'product-card › Button "Book"');
+  assert.deepEqual(nameOf(el({ class: 'mt-4 flex' })), {});
+  assert.equal(displayName({ role: 'Button', label: '"Book"' }), 'Button "Book"');
+  for (const c of ['Card_title__3xK1a', 'Button__Styled-sc-1abc-0', '-mt-2', '__x']) assert.equal(parseBem(c), null, c);
+});
+
+test('element name and path are stored, cleaned and exported', () => {
+  const s = emptyStore();
+  const target = { kind: 'element', route: '/', selector: 'b', role: 'Text', label: 'x', name: 'card__price', path: ['card', 3, ''], also: [{ selector: 'i', name: 7, path: 'no' }] };
+  const c = createComment(s, { text: 'D: x', target });
+  assert.deepEqual([c.target.name, c.target.path], ['card__price', ['card']]);
+  assert.deepEqual(c.target.also, [{ selector: 'i' }]);
+  assert.match(renderMarkdown(s), /\*\*Name:\*\* `card__price` in `card`/);
 });
