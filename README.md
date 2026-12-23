@@ -103,6 +103,16 @@ The panel lists comments by status (open · all · resolved), optionally for the
 
 Statuses: `open` → `question` / `in_progress` → `implemented` → `resolved`. A person's reply to a `question` reopens it.
 
+### Colours, element names, images
+
+The composer and every reply field have three small buttons.
+
+- **Colour** (palette icon, or type `#color`): pick with the field and hue slider, type any CSS colour (HEX, `rgb()`, `hsl()`, `oklch()` …), or take one from the screen (Chrome and Edge, over HTTPS or on localhost). The code goes into the text; threads show it with a swatch. The text stays plain text, so agents read the code as it is.
+- **Element names:** type `#` and choose from the names on the page (`#product-card__title`), taken from `data-ux`, `data-component`, `data-testid` and BEM classes. `#` plus 3, 4, 6 or 8 hex digits is always a colour, `#123` is comment 123 if there is one.
+- **Images:** paste, drop, or use the image button (PNG, JPEG, WebP, GIF; up to 10 per comment or reply, 5 MB each, longer edges scaled down to 2560 px). The capture button takes a screenshot of the comment's element without pinpoint on it, or of the visible page for a screen comment; the browser asks for permission each time, and offers it only over HTTPS or on localhost.
+
+Images are saved next to the store in `<store>.assets/` and **stay local**: the folder ignores itself in git, so someone else's checkout has the comment but not the image. Exports, `pinpoint list` and the channel give agents the file paths. Deleting a comment deletes its images.
+
 ### Notes
 
 The panel's second tab, **Notes**, is a plain text editor for everything that is not tied to an element: ideas, things for later, a list for the next session. It saves itself as you type (Cmd/Ctrl+S or Cmd/Ctrl+Enter saves at once) into one Markdown file, `<store>.notes.md` next to the store, so an agent can read it. With `--notes FILE` it edits any other file instead, e.g. an inbox your agent already works from. If the file changes elsewhere while you type (say, the agent marked an item done), pinpoint does not overwrite it: you choose between loading that version and keeping yours. Without your own changes, the editor simply picks up the new text.

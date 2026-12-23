@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { parsePrefix, canonicalType, canonicalStatus, customType, normalizeType, typeCode, nameOf, displayName, parseBem } from '../src/schema.js';
+import { parsePrefix, canonicalType, canonicalStatus, customType, normalizeType, typeCode, nameOf, displayName, parseBem, textTokens } from '../src/schema.js';
 import { emptyStore, createComment, setStatus, addReply, readStore, writeStore, mdPathFor, customTypes, patchComment } from '../src/store.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { createServer } from '../src/server.js';
@@ -371,4 +371,45 @@ test('element name and path are stored, cleaned and exported', () => {
   assert.deepEqual([c.target.name, c.target.path], ['card__price', ['card']]);
   assert.deepEqual(c.target.also, [{ selector: 'i' }]);
   assert.match(renderMarkdown(s), /\*\*Name:\*\* `card__price` in `card`/);
+});
+
+test('text tokens: colours, element names, comment numbers, plain text', () => {
+  const only = (s, n) => textTokens(s, n).filter((x) => x.t !== 'text').map((x) => `${x.t} ${x.v}`);
+  assert.deepEqual(only('#1e40af statt #FFF, #card__title größer'), ['color #1e40af', 'color #FFF', 'ref #card__title']);
+  assert.deepEqual(only('rgb(1, 2, 3) oklch(62% 0.19 259 / 50%)'), ['color rgb(1, 2, 3)', 'color oklch(62% 0.19 259 / 50%)']);
+  assert.deepEqual(only('wie #123 und #12', (n) => n === 123), []);
+  assert.deepEqual(only('#123'), ['color #123']);
+  assert.deepEqual(only('https://x.de/#top a.html#top &#39; rgb(1;x:url(y))'), []);
+  assert.equal(textTokens('a #fff b').map((x) => x.v).join(''), 'a #fff b');
+});
+
+test('images: upload, attach, serve, export, delete; only real images', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pinpoint-'));
+  const store = path.join(dir, 'pinpoint.json');
+  const server = createServer({ dir, store });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${server.address().port}/__pinpoint`;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const up = (body, type = 'image/png') => fetch(`${at}/api/assets`, { method: 'POST', headers: { 'Content-Type': type }, body });
+  try {
+    assert.equal((await up('<svg onload="x"/>', 'image/svg+xml')).status, 415);
+    assert.equal((await up(png, 'text/plain')).status, 415);
+    assert.equal((await up(Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+    const { file } = await (await up(png)).json();
+    assert.match(file, /^pinpoint\.assets\/a-.*\.png$/);
+    assert.match(fs.readFileSync(path.join(dir, 'pinpoint.assets/.gitignore'), 'utf8'), /^\*$/m);
+    const post = async (url, body) => (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json();
+    const c = await post(`${at}/api/comments`, { text: '', attachments: [{ file, w: 1, h: 1, kind: 'capture' }, { file: '../../etc/passwd' }] });
+    assert.deepEqual(c.attachments, [{ file, w: 1, h: 1, kind: 'capture' }]);
+    const reply = (await (await up(png)).json()).file;
+    await post(`${at}/api/comments/1/replies`, { text: 'so', attachments: [{ file: reply }] });
+    const got = await fetch(`${at}/assets/${path.basename(file)}`);
+    assert.deepEqual([got.status, got.headers.get('content-type')], [200, 'image/png']);
+    assert.equal((await fetch(`${at}/assets/..%2Fpinpoint.json`)).status, 404);
+    assert.ok(fs.readFileSync(path.join(dir, 'pinpoint.md'), 'utf8').includes(`![Image 1](<${file}>)`));
+    assert.ok(renderMarkdown(readStore(store), { base: dir }).includes(`> ![Image 1](<${dir}/${reply}>)`));
+    await fetch(`${at}/api/comments/1`, { method: 'DELETE' });
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'pinpoint.assets')), ['.gitignore']);
+    assert.match(await (await fetch(`${at}/color.js`)).text(), /MIT License[\s\S]*HexBase/);
+  } finally { server.close(); }
 });

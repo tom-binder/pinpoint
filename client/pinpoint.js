@@ -1,10 +1,11 @@
 // pinpoint · browser overlay (Web Component, Shadow DOM, no framework).
 // Loaded by the pinpoint server, the Vite plugin or a <script type="module" src="/__pinpoint/client.js"> tag.
 // Optional page context for exports: <html data-pinpoint-context="theme=dark,platform=ios">.
-import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode, customType, isCustomType, nameOf, displayName, pageBlocks } from '/__pinpoint/schema.js';
+import { TYPES, OPEN_STATUSES, STATUSES, parsePrefix, label, uiLang, typeCode, customType, isCustomType, nameOf, displayName, pageBlocks, pageNames, textTokens } from '/__pinpoint/schema.js';
 
 const API = '/__pinpoint/api/comments';
 const NOTES_API = '/__pinpoint/api/notes';
+const ASSETS = '/__pinpoint/assets/';
 const HEADERS = { 'Content-Type': 'application/json', 'x-pinpoint-human': '1' };
 const TAG = 'pinpoint-overlay';
 const JUMP_KEY = 'pinpoint:jump';
@@ -13,6 +14,7 @@ const FOLD_MS = 220; // opening and folding a card in the panel
 const DOCK_AT = 8; // px the floating panel must be pushed past the window edge to offer docking
 const PREFS_KEY = 'pinpoint:prefs'; // { dock: 'right'|'left', width, compact, collect, view: 'comments'|'notes', floating, rail: { x, y, h }, statusOpen, composer: { w, h } }
 const FLOATS_KEY = 'pinpoint:floats'; // { [comment id]: { x, y, w, h, folded } } – comment boxes opened from their pin
+const MAX_IMAGES = 10, MAX_EDGE = 2560; // images per comment or reply; longer edges are scaled down
 const LINK_PARAM = 'pinpoint'; // deep link: ?pinpoint=12 (number) or ?pinpoint=c-… (id) opens that comment
 
 const UI = {
@@ -33,6 +35,8 @@ const UI = {
     older: (n) => `${n} earlier ${n === 1 ? 'entry' : 'entries'}`, fewer: 'Show fewer', edit: 'Edit', fold: 'Collapse', unfold: 'Expand', closeBox: 'Close box', moveBox: 'Drag to move',
     more: (n) => `+ ${n} more`, unlink: 'Detach from the group (or drag with Alt)', undock: 'Float the panel (or drag its header)', dockSide: 'Dock to the nearest side (or drag to a screen edge)',
     newComment: 'New comment (Alt+C)', newNote: 'New note', openRail: 'Open comments',
+    color: 'Insert a colour (or type #color)', colorCode: 'Colour code (HEX, rgb(), hsl(), oklch() …)', colorPick: 'Pick from the screen', insert: 'Insert', colorFail: 'The colour picker could not be loaded – restart the pinpoint server.',
+    image: 'Attach images (or paste, or drop them here)', capture: 'Capture the element (the browser asks for permission)', removeImage: 'Remove image', imageN: (n) => `Image ${n}`, imageBad: 'This image cannot be used (PNG, JPEG, WebP or GIF, up to 5 MB).', imageMax: `No more than ${MAX_IMAGES} images`, elements: 'Element names',
     notes: 'Notes', notesPh: 'Ideas, notes, things for later … – saved automatically to the file below; the agent reads them from there.',
     notesSaved: 'Saved', notesSaving: 'Saving …', notesUnsaved: 'Not saved yet', notesOffline: 'Not saved – server not reachable',
     notesConflict: 'The file was changed elsewhere (e.g. by the agent) while you were typing.', notesTake: 'Load theirs (drop my change)', notesKeep: 'Keep mine (overwrite)',
@@ -54,6 +58,8 @@ const UI = {
     older: (n) => `${n} frühere${n === 1 ? 'r Eintrag' : ' Einträge'}`, fewer: 'Weniger anzeigen', edit: 'Bearbeiten', fold: 'Einklappen', unfold: 'Aufklappen', closeBox: 'Box schließen', moveBox: 'Ziehen zum Verschieben',
     more: (n) => `+ ${n} weitere`, unlink: 'Aus der Gruppe lösen (oder mit Alt ziehen)', undock: 'Panel lösen, frei schwebend (oder am Kopf wegziehen)', dockSide: 'An den nächsten Rand andocken (oder an einen Bildschirmrand ziehen)',
     newComment: 'Neuer Kommentar (Alt+C)', newNote: 'Neue Notiz', openRail: 'Kommentare öffnen',
+    color: 'Farbe einfügen (oder #farbe tippen)', colorCode: 'Farbcode (HEX, rgb(), hsl(), oklch() …)', colorPick: 'Vom Bildschirm aufnehmen', insert: 'Einfügen', colorFail: 'Der Color Picker ließ sich nicht laden – pinpoint-Server neu starten.',
+    image: 'Bilder anhängen (oder einfügen bzw. hierher ziehen)', capture: 'Element aufnehmen (der Browser fragt um Erlaubnis)', removeImage: 'Bild entfernen', imageN: (n) => `Bild ${n}`, imageBad: 'Dieses Bild geht nicht (PNG, JPEG, WebP oder GIF, bis 5 MB).', imageMax: `Höchstens ${MAX_IMAGES} Bilder`, elements: 'Elementnamen',
     notes: 'Notizen', notesPh: 'Ideen, Notizen, Dinge für später … – wird automatisch in die Datei unten gespeichert; der Agent liest sie von dort.',
     notesSaved: 'Gespeichert', notesSaving: 'Speichert …', notesUnsaved: 'Noch nicht gespeichert', notesOffline: 'Nicht gespeichert – Server nicht erreichbar',
     notesConflict: 'Die Datei wurde woanders geändert (z. B. vom Agenten), während du getippt hast.', notesTake: 'Deren Fassung laden (meine verwerfen)', notesKeep: 'Meine behalten (überschreiben)',
@@ -93,6 +99,10 @@ const CHEVRON_RIGHT = 'M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z';
 const EXPAND_MORE = 'M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z';
 const CHECK = 'M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z';
 const ADD = 'M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z';
+const PALETTE = 'M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-85 32-158t87.5-127q55.5-54 130-84.5T489-880q79 0 150 26.5T763.5-780q53.5 47 85 111.5T880-527q0 108-63 170.5T650-294h-75q-18 0-31 14t-13 31q0 27 14.5 46t14.5 44q0 38-21 58.5T480-80Zm0-400Zm-233 26q20 0 35-15t15-35q0-20-15-35t-35-15q-20 0-35 15t-15 35q0 20 15 35t35 15Zm126-170q20 0 35-15t15-35q0-20-15-35t-35-15q-20 0-35 15t-15 35q0 20 15 35t35 15Zm214 0q20 0 35-15t15-35q0-20-15-35t-35-15q-20 0-35 15t-15 35q0 20 15 35t35 15Zm131 170q20 0 35-15t15-35q0-20-15-35t-35-15q-20 0-35 15t-15 35q0 20 15 35t35 15ZM480-140q11 0 15.5-4.5T500-159q0-14-14.5-26T471-238q0-46 30-81t76-35h73q76 0 123-44.5T820-527q0-132-100-212.5T489-820q-146 0-247.5 98.5T140-480q0 141 99.5 240.5T480-140Z';
+const COLORIZE = 'M120-120v-168l377-377-72-72 41-41 92 92 142-142q5-5 11-8t12-3q6 0 12 3t12 8l81 81q5 6 8 12t3 12q0 6-3 12t-8 11L686-558l92 92-41 41-72-72-377 377H120Zm60-60h87l355-355-87-87-355 355v87Zm463-420 124-124-43-43-124 124 43 43Zm0 0-43-43 43 43Z';
+const IMAGE = 'M180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h600q24 0 42 18t18 42v600q0 24-18 42t-42 18H180Zm0-60h600v-600H180v600Zm56-97h489L578-473 446-302l-93-127-117 152Zm-56 97v-600 600Z';
+const CAPTURE = 'M700-60v-140H560v-60h140v-140h60v140h140v60H760v140h-60ZM200-200v-200h60v140h140v60H200Zm0-360v-200h200v60H260v140h-60Zm500 0v-140H560v-60h200v200h-60Z';
 const icon = (d, size = 20) => `<svg viewBox="0 -960 960 960" width="${size}" height="${size}" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
 /** A pin: the add-comment speech bubble (tail bottom left, pointing at the element), w × h body + tail. */
 function bubble(w, h, tail = 6, r = 5) {
@@ -175,6 +185,10 @@ class PinpointOverlay extends HTMLElement {
     this.composerSize = prefs.composer && Number(prefs.composer.w) ? { w: Number(prefs.composer.w), h: Number(prefs.composer.h) || 0 } : null; // resized by hand
     this.view = prefs.view === 'notes' ? 'notes' : 'comments'; // panel tab
     this.notes = { text: '', version: null, file: '', loaded: false, dirty: false, saving: false, offline: false, conflict: null };
+    this.pics = new Map(); // images not sent yet: 'compose' or comment id (reply) → [{ blob, url, w, h, kind }]
+    this.picker = null; // open colour picker: { ta, start, end, code }
+    this.names = null; // open menu with element names: { ta, start, end, items, i }
+    this.lastColor = '#2563eb';
     this.agent = null; // agent status from <store>.agent.json
     this.agentKey = '';
   }
@@ -199,6 +213,8 @@ class PinpointOverlay extends HTMLElement {
       <div class="dockhint" hidden></div>
       <div class="composer" hidden></div>
       <aside class="panel" hidden></aside>
+      <ul class="menu names" role="listbox" aria-label="${esc(this.t.elements)}" hidden></ul>
+      <div class="picker" role="dialog" aria-label="${esc(this.t.color)}" hidden></div>
       <div class="fab" role="toolbar" aria-label="pinpoint">
         <button type="button" class="fb spark off" data-a="fab-status">${icon(SPARKLE, 18)}<span class="badge-n" hidden></span></button>
         <button type="button" class="fb main" data-a="fab-comment" title="${esc(this.t.newComment)}" aria-label="${esc(this.t.newComment)}">${ADD_COMMENT_ICON}<span class="count">0</span></button>
@@ -213,7 +229,17 @@ class PinpointOverlay extends HTMLElement {
     this.root.addEventListener('scroll', () => this.schedule(), true); // panel list (scroll does not leave the shadow root)
     this.$('.panel').addEventListener('pointerleave', () => this.releaseRail());
     this.$('.panel').addEventListener('wheel', (e) => this.onPanelWheel(e), { passive: false });
+    this.root.addEventListener('paste', (e) => this.onFiles(e, e.clipboardData));
+    this.root.addEventListener('dragover', (e) => { if (this.picsKey(e.target) && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+    this.root.addEventListener('drop', (e) => this.onFiles(e, e.dataTransfer));
+    addEventListener('pointerdown', (e) => {
+      const inside = (el) => e.composedPath().includes(el);
+      if (this.picker && !inside(this.$('.picker'))) this.closePicker();
+      if (this.names && !inside(this.$('.names'))) this.closeNames();
+    }, true);
     this.root.addEventListener('keydown', (e) => {
+      if (this.names && this.onNamesKey(e)) return;
+      if (this.picker && this.onPickerKey(e)) return;
       if (e.target.matches?.('.chip') && this.onChipKey(e)) return;
       if (e.target.matches?.('.notes textarea')) {
         if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key === 's')) { e.preventDefault(); this.saveNotes(); }
@@ -262,7 +288,7 @@ class PinpointOverlay extends HTMLElement {
     this.loadNotes();
     setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      if (!this.compose && !this.editing) this.load();
+      if (!this.compose && !this.editing && !this.picker && !this.names) this.load();
       this.loadNotes(); // also with the panel closed: the button bar shows the count
     }, 4000);
     addEventListener('pagehide', () => this.saveNotes({ keepalive: true }));
@@ -410,7 +436,7 @@ class PinpointOverlay extends HTMLElement {
 
   // ---------- comment mode ----------
   onKey(e) {
-    if (e.key === 'Escape' && this.typeMenu) return; // the type menu closes first (handled in the shadow root)
+    if (e.key === 'Escape' && (this.typeMenu || this.picker || this.names)) return; // the type menu closes first (handled in the shadow root)
     if (e.altKey && (e.code === 'KeyC') && !e.composedPath()[0]?.matches?.('.notes textarea')) { e.preventDefault(); this.setMode(!this.mode); }
     else if (e.key === 'Escape' && (this.mode || this.compose)) { this.closeComposer(); this.setMode(false); }
   }
@@ -494,8 +520,8 @@ class PinpointOverlay extends HTMLElement {
       <div class="who"></div>
       <div class="typepick"><input class="chip" role="combobox" aria-label="${esc(this.t.pick)}" aria-expanded="false" aria-controls="pp-types" autocomplete="off" spellcheck="false"><ul class="menu" id="pp-types" role="listbox" hidden></ul></div>
       <textarea rows="4" placeholder="${esc(this.t.placeholder)}"></textarea>
-      <div class="checks"><label class="row"><input type="checkbox" data-f="blocker"> ${esc(this.t.blocker)}</label>
-        <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label></div>
+      <div class="foot">${this.picsHtml('compose')}<div class="checks"><label class="row"><input type="checkbox" data-f="blocker"> ${esc(this.t.blocker)}</label>
+        <label class="row"><input type="checkbox" data-f="screen"> ${esc(this.t.screen)}</label>${this.toolsHtml()}</div></div>
       <div class="actions"><button type="button" data-a="cancel">${esc(this.t.cancel)}</button><button type="button" class="primary" data-a="save">${esc(this.t.save)}</button></div>
       <div class="cgrip" title="${esc(this.t.resizeComposer)}" aria-hidden="true"></div>`;
     this.renderWho();
@@ -664,6 +690,9 @@ class PinpointOverlay extends HTMLElement {
 
   closeComposer() {
     this.compose = null;
+    this.dropPics('compose');
+    this.closePicker();
+    this.closeNames();
     this.picked = [];
     this.typeMenu = null;
     this.newTypes = [];
@@ -676,12 +705,291 @@ class PinpointOverlay extends HTMLElement {
     const c = this.compose;
     if (!c) return;
     const text = this.$('.composer textarea').value.trim();
-    if (!text) return;
+    if ((!text && !this.pics.has('compose')) || this.uploading) return;
+    const attachments = await this.uploadPics('compose');
+    if (!attachments || this.compose !== c) return;
     const extra = (el) => { const r = el.getBoundingClientRect(); const { selector, tag, role, label: lbl, name, path, section, textSnippet, rect, position } = this.targetFor(el, r.left + r.width / 2, r.top + r.height / 2); return { selector, tag, role, label: lbl, name, path, section, textSnippet, rect, position }; };
     const also = c.also.filter((el) => el.isConnected).map(extra);
     const target = c.screen ? { ...c.target, kind: 'screen', selector: undefined, tag: undefined, role: undefined, label: undefined, name: undefined, path: undefined, textSnippet: undefined, rect: undefined } : { ...c.target, ...(also.length ? { also } : {}) };
-    const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web', draft: this.collect });
+    const created = await this.call('POST', API, { text, type: c.type, blocker: c.blocker, target, source: 'web', draft: this.collect, attachments });
     if (created) { this.closeComposer(); this.selected = created.id; this.renderAll(); }
+  }
+
+  // ---------- colours, images and element names in a text ----------
+  /** Text with a swatch in front of every colour code and element names (#card__title) set apart. */
+  rich(text) {
+    return textTokens(text, (n) => this.comments.some((c) => c.number === n)).map(({ t, v }) => (t === 'ref' ? `<span class="ref">${esc(v)}</span>`
+      : t === 'color' && CSS.supports('color', v) ? `<span class="col"><i class="sw" style="--sw:${esc(v)}"></i>${esc(v)}</span>` : esc(v))).join('');
+  }
+
+  attachedHtml(x) {
+    if (!x.attachments?.length) return '';
+    return `<div class="att">${x.attachments.map((a, i) => { const src = esc(ASSETS + a.file.split('/').pop()); return `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(this.t.imageN(i + 1))}" loading="lazy"></a>`; }).join('')}</div>`;
+  }
+
+  /** Buttons under a text field: colour, image, capture (only where the browser allows it: HTTPS or localhost). */
+  toolsHtml() {
+    const b = (a, title, d) => `<button type="button" class="icon tool" data-a="${a}" title="${esc(title)}" aria-label="${esc(title)}">${icon(d, 16)}</button>`;
+    return `<span class="tools">${b('color', this.t.color, PALETTE)}${b('image', this.t.image, IMAGE)}${navigator.mediaDevices?.getDisplayMedia ? b('capture', this.t.capture, CAPTURE) : ''}</span>`;
+  }
+
+  /** The text field a button belongs to: the composer's, or the card's reply field. */
+  fieldOf(el) { return el.closest('.composer')?.querySelector('textarea') || el.closest('.card')?.querySelector(':scope > textarea:not(.edit)'); }
+
+  /** Replace a range of a text field as if typed. */
+  insertText(ta, start, end, text) {
+    const before = ta.value.slice(0, start), after = ta.value.slice(end);
+    const v = `${before && !/[\s(]$/.test(before) ? ' ' : ''}${text}${after && !/^[\s).,;:!?]/.test(after) ? ' ' : ''}`;
+    ta.focus();
+    ta.setRangeText(v, start, end, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /** After typing: "#color" opens the picker, "#…" the menu with the page's element names. */
+  onWord(ta) {
+    const end = ta.selectionStart;
+    const m = ta.value.slice(0, end).match(/(?:^|[\s(])#([A-Za-z][\w-]*)?$/);
+    const word = m ? m[1] || '' : null, start = end - (word?.length ?? 0) - 1;
+    if (word !== null && /^(color|colour|farbe)$/i.test(word)) { this.closeNames(); this.openPicker(ta, start, end, { word: true }); return; }
+    if (this.picker?.word) this.closePicker();
+    if (word === null) return this.closeNames();
+    const q = word.toLowerCase();
+    if (!this.names) this.pageNames = pageNames(document);
+    const hits = this.pageNames.filter((n) => n.toLowerCase().includes(q)).sort((a, b) => b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q)).slice(0, 30);
+    const color = this.lang === 'de' ? 'farbe' : 'color';
+    const items = [...(color.startsWith(q) ? [color] : []), ...hits];
+    if (!items.length) return this.closeNames();
+    this.names = { ta, start, end, items, i: q ? 0 : -1 }; // a lone "#": Enter still makes a new line
+    this.renderNames();
+  }
+
+  renderNames() {
+    const ul = this.$('.names'), n = this.names;
+    ul.innerHTML = n.items.map((v, i) => `<li role="option" data-a="name" data-v="${esc(v)}" aria-selected="${i === n.i}">${v === 'color' || v === 'farbe' ? icon(PALETTE, 14) : ''}#${esc(v)}</li>`).join('');
+    ul.hidden = false;
+    this.placeNear(ul, n.ta.getBoundingClientRect());
+    ul.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  closeNames() { this.names = null; const ul = this.$('.names'); if (ul) ul.hidden = true; }
+
+  onNamesKey(e) {
+    const n = this.names;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') n.i = (n.i + (e.key === 'ArrowDown' ? 1 : n.i < 0 ? 0 : -1) + n.items.length) % n.items.length;
+    else if ((e.key === 'Enter' || e.key === 'Tab') && n.i >= 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.pickName(n.items[n.i]); return true; }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeNames(); return true; }
+    else return false;
+    e.preventDefault();
+    this.renderNames();
+    return true;
+  }
+
+  pickName(v) {
+    const n = this.names;
+    if (!n) return;
+    this.closeNames();
+    if (v === 'color' || v === 'farbe') return this.openPicker(n.ta, n.start, n.end, { focus: true });
+    this.insertText(n.ta, n.start, n.end, `#${v} `);
+    this.closeNames();
+  }
+
+  /** Put a popup below a rect, or above it if there is no room. */
+  placeNear(el, r) {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const top = r.bottom + 4 + h <= innerHeight ? r.bottom + 4 : Math.max(4, r.top - 4 - h);
+    Object.assign(el.style, { left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`, top: `${top}px` });
+  }
+
+  /** Any CSS colour as #rrggbb, or null (keywords that depend on the page do not count). */
+  toHex(v) {
+    if (!v || /^(inherit|initial|unset|revert|revert-layer|currentcolor|transparent)$/i.test(v) || /var\(/i.test(v) || !CSS.supports('color', v)) return null;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = v;
+    g.fillRect(0, 0, 1, 1);
+    return `#${[...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  /** Colour picker for a text field; start–end is the text it replaces. word: opened by typing, the focus stays in the text. */
+  async openPicker(ta, start, end, { focus = false, word = false, at = ta } = {}) {
+    const state = this.picker = { ta, start, end, word, code: this.lastColor };
+    try {
+      if (!customElements.get('pinpoint-color')) {
+        const { HexBase } = await import('/__pinpoint/color.js');
+        if (!customElements.get('pinpoint-color')) customElements.define('pinpoint-color', class extends HexBase {});
+      }
+    } catch { if (this.picker === state) this.picker = null; return this.banner(this.t.colorFail); }
+    if (this.picker !== state) return;
+    const p = this.$('.picker'), t = this.t;
+    p.innerHTML = `<pinpoint-color></pinpoint-color>
+      <div class="prow"><i class="sw"></i><input type="text" aria-label="${esc(t.colorCode)}" title="${esc(t.colorCode)}" spellcheck="false" autocomplete="off">${window.EyeDropper ? `<button type="button" class="icon" data-a="color-screen" title="${esc(t.colorPick)}" aria-label="${esc(t.colorPick)}">${icon(COLORIZE, 16)}</button>` : ''}</div>
+      <button type="button" class="primary" data-a="color-insert">${esc(t.insert)}</button>`;
+    p.querySelector('pinpoint-color').addEventListener('color-changed', (e) => this.setPickerCode(e.detail.value, 'field'));
+    p.hidden = false;
+    this.setPickerCode(this.lastColor);
+    this.placeNear(p, at.getBoundingClientRect());
+    if (focus) p.querySelector('input').select();
+  }
+
+  /** from: 'input' (typed) or 'field' (dragged) – the part the value came from is left alone. */
+  setPickerCode(code, from) {
+    if (!this.picker) return;
+    const p = this.$('.picker'), input = p.querySelector('input'), hex = this.toHex(code.trim());
+    if (from !== 'input') input.value = code;
+    input.setAttribute('aria-invalid', String(!hex));
+    p.querySelector('[data-a="color-insert"]').disabled = !hex;
+    if (!hex) return;
+    this.picker.code = /^[a-z]+$/i.test(code.trim()) ? hex : code.trim(); // "red" → its code, everything else as typed
+    if (from !== 'field') p.querySelector('pinpoint-color').color = hex;
+    p.querySelector('.sw').style.setProperty('--sw', code.trim());
+  }
+
+  async pickFromScreen() {
+    try { const { sRGBHex } = await new EyeDropper().open(); this.setPickerCode(sRGBHex); } catch {} // Esc
+  }
+
+  insertColor() {
+    const p = this.picker;
+    if (!p || this.$('.picker [data-a="color-insert"]').disabled) return;
+    this.lastColor = p.code;
+    this.closePicker();
+    if (p.ta.isConnected) this.insertText(p.ta, p.start, p.end, p.code);
+  }
+
+  closePicker() { this.picker = null; const p = this.$('.picker'); if (p) { p.hidden = true; p.innerHTML = ''; } }
+
+  onPickerKey(e) {
+    const inside = !!e.target.closest?.('.picker');
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const { ta } = this.picker; this.closePicker(); ta.focus(); return true; }
+    if (!inside && this.picker.word && e.key === 'ArrowDown') { e.preventDefault(); this.$('.picker input')?.select(); return true; }
+    if (inside && e.key === 'Enter' && !e.target.matches('button')) { e.preventDefault(); this.insertColor(); return true; }
+    return inside;
+  }
+
+  /** Whose images: 'compose', a comment's id (its reply), or null. */
+  picsKey(el) { return el.closest?.('.composer') ? 'compose' : el.closest?.('.card:not(.mini)')?.dataset.id || null; }
+
+  picsHtml(key) {
+    const list = this.pics.get(key) || [];
+    return `<div class="pics" data-for="${esc(key)}"${list.length ? '' : ' hidden'}>${list.map((p, i) => `<span class="pic"><img src="${esc(p.url)}" alt="${esc(this.t.imageN(i + 1))}"><button type="button" class="icon" data-a="pic-remove" data-i="${i}" title="${esc(this.t.removeImage)}" aria-label="${esc(this.t.removeImage)}">${icon(CLOSE, 12)}</button></span>`).join('')}</div>`;
+  }
+
+  /** Update the previews in place (panel and box may show the same thread); typed text is untouched. */
+  renderPics(key) {
+    for (const el of this.root.querySelectorAll('.pics')) {
+      if (el.dataset.for !== key) continue;
+      const card = el.closest('.card');
+      el.outerHTML = this.picsHtml(key);
+      card?.classList.toggle('typing', this.pics.has(key) || !!card.querySelector(':scope > textarea:not(.edit)')?.value.trim());
+    }
+    this.renderLinks();
+  }
+
+  addPic(key, pic) {
+    if (key === 'compose' ? !this.compose : !this.comments.some((c) => c.id === key)) return URL.revokeObjectURL(pic.url); // closed meanwhile
+    const list = this.pics.get(key) || [];
+    if (list.length >= MAX_IMAGES) { URL.revokeObjectURL(pic.url); return this.banner(this.t.imageMax); }
+    this.pics.set(key, [...list, pic]);
+    this.renderPics(key);
+  }
+
+  removePic(key, i) {
+    const list = [...(this.pics.get(key) || [])];
+    for (const p of list.splice(i, 1)) URL.revokeObjectURL(p.url);
+    list.length ? this.pics.set(key, list) : this.pics.delete(key);
+    this.renderPics(key);
+  }
+
+  dropPics(key) {
+    for (const p of this.pics.get(key) || []) URL.revokeObjectURL(p.url);
+    this.pics.delete(key);
+  }
+
+  /** Paste or drop: only if there are images and a field to attach them to; pasted text stays text. */
+  onFiles(e, data) {
+    const key = this.picsKey(e.target), files = [...(data?.files || [])];
+    if (!key || !files.length || (e.type === 'paste' && data.types.includes('text/plain'))) return;
+    e.preventDefault();
+    this.addFiles(key, files);
+  }
+
+  chooseImages(key) {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true });
+    input.onchange = () => this.addFiles(key, [...input.files]);
+    input.click();
+  }
+
+  async addFiles(key, files) {
+    for (const f of files) {
+      try { this.addPic(key, await this.prepareImage(f, f.type)); } catch { this.banner(this.t.imageBad); }
+    }
+  }
+
+  /** Small images stay as they are; large ones are scaled down and saved as WebP (PNG where the browser cannot). */
+  async prepareImage(source, type, kind = 'upload') {
+    const bmp = source instanceof Blob ? await createImageBitmap(source) : source;
+    let { width: w, height: h } = bmp, blob = source;
+    const max = 5 * 1024 * 1024, k = Math.min(1, MAX_EDGE / Math.max(w, h));
+    if (!(source instanceof Blob) || !/^image\/(png|jpeg|webp|gif)$/.test(type) || k < 1 || source.size > max) {
+      w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      blob = await new Promise((ok) => cv.toBlob(ok, 'image/webp', 0.9));
+    }
+    if (!blob || blob.size > max) throw new Error('image');
+    return { blob, w, h, kind, url: URL.createObjectURL(blob) };
+  }
+
+  /** Screenshot of the comment's element (the visible page for a screen comment), without pinpoint on it. */
+  async capture(key) {
+    const c = key === 'compose' ? null : this.comments.find((x) => x.id === key);
+    const el = c ? this.resolve(c.target) : this.compose?.screen ? null : this.compose?.el;
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser', cursor: 'never' }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }); } catch { return; } // refused
+    const video = document.createElement('video');
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    try {
+      this.style.visibility = 'hidden';
+      this.classList.add('shot');
+      const box = el?.getBoundingClientRect();
+      if (box && (box.top < 0 || box.bottom > innerHeight)) el.scrollIntoView({ block: box.height > innerHeight ? 'start' : 'center', behavior: 'instant' });
+      video.muted = true;
+      video.srcObject = stream;
+      await video.play();
+      await wait(400); // until the stream shows the page without the overlay
+      const W = video.videoWidth, H = video.videoHeight, k = W / innerWidth;
+      // Crop only if it really is this tab: another window or screen has another shape.
+      const sameTab = (stream.getVideoTracks()[0].getSettings().displaySurface || 'browser') === 'browser' && Math.abs(H / k - innerHeight) < 4;
+      let x = 0, y = 0, w = W, h = H;
+      if (el && sameTab) {
+        const r = el.getBoundingClientRect(), pad = 8;
+        const left = Math.max(0, r.left - pad), top = Math.max(0, r.top - pad), right = Math.min(innerWidth, r.right + pad), bottom = Math.min(innerHeight, r.bottom + pad);
+        if (right - left > 1 && bottom - top > 1) { x = Math.round(left * k); y = Math.round(top * k); w = Math.round((right - left) * k); h = Math.round((bottom - top) * k); }
+      }
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      cv.getContext('2d').drawImage(video, x, y, w, h, 0, 0, w, h);
+      this.addPic(key, await this.prepareImage(cv, '', 'capture'));
+    } catch { this.banner(this.t.imageBad); } finally {
+      for (const track of stream.getTracks()) track.stop();
+      this.style.visibility = '';
+      this.classList.remove('shot');
+    }
+  }
+
+  /** Upload the images of a comment or reply: their `attachments`, or null if one failed (nothing is lost, try again). */
+  async uploadPics(key) {
+    this.uploading = true;
+    try {
+      for (const p of this.pics.get(key) || []) {
+        if (p.file) continue; // already there from a try before
+        const r = await fetch('/__pinpoint/api/assets', { method: 'POST', headers: { 'Content-Type': p.blob.type }, body: p.blob });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || r.status);
+        p.file = d.file;
+      }
+      return (this.pics.get(key) || []).map(({ file, w, h, kind }) => ({ file, w, h, kind }));
+    } catch (e) { this.banner(String(e.message || e)); return null; } finally { this.uploading = false; }
   }
 
   // ---------- UI events ----------
@@ -693,8 +1001,10 @@ class PinpointOverlay extends HTMLElement {
       this.renderNotesState();
       return;
     }
-    if (e.target.matches('.card > textarea:not(.edit)')) e.target.closest('.card').classList.toggle('typing', !!e.target.value.trim());
+    if (e.target.matches('.card > textarea:not(.edit)')) e.target.closest('.card').classList.toggle('typing', !!e.target.value.trim() || this.pics.has(e.target.closest('.card').dataset.id));
     if (e.target.matches('.card textarea')) grow(e.target);
+    if (e.target.matches('.picker input')) return this.setPickerCode(e.target.value, 'input');
+    if (e.target.matches('.card textarea, .composer textarea')) this.onWord(e.target);
     if (e.target.matches('.composer .chip') && this.typeMenu) {
       this.typeMenu = { q: e.target.value, i: 0 };
       this.renderTypeMenu();
@@ -735,6 +1045,13 @@ class PinpointOverlay extends HTMLElement {
       e.preventDefault();
     }
     if (a === 'pick') this.pickType(btn.dataset.v, !!btn.dataset.new);
+    else if (a === 'name') this.pickName(btn.dataset.v);
+    else if (a === 'color') { const ta = this.fieldOf(btn); if (ta) this.openPicker(ta, ta.selectionStart, ta.selectionEnd, { focus: true, at: btn }); }
+    else if (a === 'color-screen') this.pickFromScreen();
+    else if (a === 'color-insert') this.insertColor();
+    else if (a === 'image') this.chooseImages(this.picsKey(btn));
+    else if (a === 'capture') this.capture(this.picsKey(btn));
+    else if (a === 'pic-remove') this.removePic(this.picsKey(btn), Number(btn.dataset.i));
     else if (a === 'cancel') this.closeComposer();
     else if (a === 'save') this.save();
     else if (a === 'close') this.togglePanel(false);
@@ -792,9 +1109,15 @@ class PinpointOverlay extends HTMLElement {
     else if (a === 'reply') {
       const ta = btn.closest('.card').querySelector('textarea');
       const text = ta.value;
-      if (text.trim()) {
-        ta.value = ''; // sent: the re-render must not bring it back
-        if (!(await this.call('POST', `${API}/${id}/replies`, { text, origin: 'human' }))) ta.value = text;
+      if ((text.trim() || this.pics.has(id)) && !this.uploading) {
+        const attachments = await this.uploadPics(id);
+        if (!attachments) return;
+        const pics = this.pics.get(id);
+        const fields = () => this.root.querySelectorAll(`.card[data-id="${id}"] > textarea:not(.edit)`);
+        for (const x of fields()) if (x.value === text) x.value = ''; // sent: the re-render must not bring it back
+        this.pics.delete(id);
+        if (await this.call('POST', `${API}/${id}/replies`, { text, origin: 'human', attachments })) { for (const p of pics || []) URL.revokeObjectURL(p.url); }
+        else { if (pics) this.pics.set(id, pics); this.renderPics(id); for (const x of fields()) if (!x.value) x.value = text; }
       }
     } else if (a === 'delete') {
       clearTimeout(this.deleteTimer);
@@ -1513,7 +1836,7 @@ class PinpointOverlay extends HTMLElement {
     const where = (c) => (c.target?.kind === 'screen' ? `${t.screenLabel} ${c.target.route || ''}` : `${displayName(named)}${c.target?.also?.length ? ` ${t.more(c.target.also.length)}` : ''}`).trim();
     const badge = (c) => `#${c.number} ${typeCode(c.type)}${c.blocker ? '!' : ''}`;
     const mini = (c) => `<article class="card mini${c.draft ? ' draft' : ''}" data-id="${c.id}" data-a="select" tabindex="0" style="--c:${typeColor(c.type)}"${box ? ` title="${esc(t.unfold)}"` : ''}>
-      <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${esc(c.text.replace(/\s+/g, ' '))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</article>`;
+      <span class="badge">${esc(badge(c))}</span><span class="what">${esc(where(c))}</span><span class="snip">${c.text ? this.rich(c.text.replace(/\s+/g, ' ')) : esc(t.imageN(1))}</span>${c.replies.length ? `<span class="n">${c.replies.length}</span>` : ''}${box ? `<button type="button" class="icon del" data-a="float-close" title="${esc(t.closeBox)}" aria-label="${esc(t.closeBox)}">${icon(CLOSE, 16)}</button>` : ''}</article>`;
     const isFloat = !!box;
     if (isFloat ? box.folded : this.folded.has(c.id) || (this.compact && c.id !== this.selected && c.id !== this.editing)) return mini(c);
     const lost = c.target?.kind === 'element' && c.target.route === route && !found;
@@ -1527,13 +1850,13 @@ class PinpointOverlay extends HTMLElement {
     const editing = editable && this.editing === c.id;
     const entries = [editing
       ? `<textarea class="edit" rows="3" aria-label="${esc(t.edit)}">${esc(c.text)}</textarea><div class="actions"><button type="button" data-a="edit-cancel">${esc(t.cancel)}</button><button type="button" class="primary" data-a="edit-save">${esc(t.save)}</button></div>`
-      : `<p class="text">${esc(c.text)}</p>`,
-      ...c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}:</b> ${esc(r.text)}</div>`)];
+      : `${c.text ? `<p class="text">${this.rich(c.text)}</p>` : ''}${this.attachedHtml(c)}`,
+      ...c.replies.map((r) => `<div class="reply ${r.origin}"><b>${esc(r.author || (r.origin === 'ai' ? t.ai : t.you))}:</b> ${this.rich(r.text)}${this.attachedHtml(r)}</div>`)];
     // In a box the thread scrolls (newest at the bottom; a taller box shows more), in the panel older entries fold away.
     const hidden = isFloat || editing || this.expanded.has(c.id) ? 0 : Math.max(0, entries.length - THREAD_TAIL);
     const more = !isFloat && entries.length > THREAD_TAIL && !editing
       ? `<button type="button" class="older" data-a="older">${hidden ? `${icon(CHEVRON_RIGHT, 16)}${esc(t.older(hidden))}` : `${icon(EXPAND_MORE, 16)}${esc(t.fewer)}`}</button>` : '';
-    return `<article class="card${!isFloat && c.id === this.selected ? ' sel' : ''}${c.status === 'resolved' ? ' resolved' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
+    return `<article class="card${this.pics.has(c.id) ? ' typing' : ''}${!isFloat && c.id === this.selected ? ' sel' : ''}${c.status === 'resolved' ? ' resolved' : ''}" data-id="${c.id}" style="--c:${typeColor(c.type)}">
       <header><span class="badge">${esc(badge(c))}${isCustomType(c.type) ? '' : ` ${esc(label(c.type, this.lang))}`}</span>
         ${c.draft ? `<span class="tag draft">${esc(t.draft)}</span>` : ''}${c.blocker ? `<span class="tag red">${esc(t.blocker)}</span>` : ''}${c.origin === 'ai' ? `<span class="tag">${esc(t.ai)}</span>` : ''}
         <select data-f="status" aria-label="Status">${STATUSES.map((s) => `<option value="${s}"${s === c.status ? ' selected' : ''}>${esc(label(s, this.lang, true))}</option>`).join('')}</select>
@@ -1543,7 +1866,8 @@ class PinpointOverlay extends HTMLElement {
       <div class="where"><a class="goto" href="${esc(href)}" data-a="show" title="${esc(tip)}">${esc(where(c))}</a>${other ? ` · <a class="goto" href="${esc(href)}" data-a="show" title="${esc(`${t.open}: ${c.target.pageTitle || pageHref(c.target)}`)}">↗ <code>${esc(c.target.route)}</code></a>` : ''}${lost ? ` · <em>${esc(t.notFound)}</em>` : ''}</div>
       ${isFloat ? `<div class="thread">${entries.join('')}</div>` : `${more}${entries.slice(hidden).join('')}`}
       <textarea rows="2" placeholder="${esc(t.replyPh)}"></textarea>
-      <div class="settle"><button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${icon(CHECK, 16)}${esc(t.resolve)}</button>`}</div></article>`;
+      ${this.picsHtml(c.id)}
+      <div class="settle">${this.toolsHtml()}<button type="button" class="primary send" data-a="reply">${esc(t.reply)}</button>${c.draft ? `<button type="button" data-a="sendone">${esc(t.sendOne)}</button>` : c.status === 'resolved' ? `<button type="button" data-a="reopen">${esc(t.reopen)}</button>` : `<button type="button" class="ok" data-a="resolve">${icon(CHECK, 16)}${esc(t.resolve)}</button>`}</div></article>`;
   }
 
   /** Button bar: sparkle = agent state (working, ready, waiting for you, not connected); badge = questions + things to check. */
@@ -1645,6 +1969,7 @@ function link({ x1, y1, x2, y2, d }, color) {
 }
 
 const STYLES = `
+:host(.shot) * { visibility: hidden !important; }
 :host { all: initial; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f172a; }
 * { box-sizing: border-box; font: inherit; }
 [hidden] { display: none !important; }
@@ -1696,6 +2021,32 @@ button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
 .menu .new { color: var(--c); font-weight: 600; }
 textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; resize: vertical; color: #0f172a; background: #fff; }
 .row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.foot { display: grid; gap: 8px; min-width: 0; }
+.tools { display: inline-flex; gap: 2px; margin-right: auto; }
+.checks .tools { margin: 0 0 0 auto; }
+.tool { border-color: transparent; background: none; color: #64748b; }
+.tool:hover { background: #f1f5f9; color: #0f172a; }
+.pics, .att { display: flex; flex-wrap: wrap; gap: 6px; }
+.att { margin-top: 4px; }
+.pic { position: relative; }
+.pic img, .att img { display: block; height: 56px; min-width: 28px; max-width: 140px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; }
+.att img { height: 84px; max-width: 220px; }
+.att a { border-radius: 6px; }
+.att a:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.pic button { position: absolute; top: -5px; right: -5px; padding: 2px; border-radius: 50%; background: #0f172a; border-color: #fff; color: #fff; }
+.sw { display: inline-block; flex: none; width: 12px; height: 12px; border: 1px solid rgba(15,23,42,.35); border-radius: 3px; vertical-align: -1px; background: linear-gradient(var(--sw), var(--sw)), repeating-conic-gradient(#cbd5e1 0 25%, #fff 0 50%) 0 0 / 6px 6px; }
+.col { white-space: nowrap; }
+.col .sw { margin-right: 3px; }
+.ref { color: #1d4ed8; background: #eff6ff; border-radius: 4px; padding: 0 3px; }
+.menu.names { position: fixed; top: 0; z-index: 2147483004; }
+.names svg { align-self: center; }
+.picker { position: fixed; z-index: 2147483004; width: 224px; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.picker pinpoint-color { width: 100%; height: 160px; }
+.prow { display: flex; align-items: center; gap: 6px; }
+.prow .sw { width: 22px; height: 22px; border-radius: 5px; }
+.prow input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 6px; color: #0f172a; background: #fff; font-size: 13px; }
+.prow input:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.prow input[aria-invalid="true"] { border-color: #dc2626; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .panel { position: fixed; top: 0; right: 0; bottom: 0; max-width: 100vw; z-index: 2147483001; background: #f8fafc; border-left: 1px solid #cbd5e1; box-shadow: -4px 0 20px rgba(0,0,0,.15); display: flex; flex-direction: column; }
 .panel.left { right: auto; left: 0; border-left: none; border-right: 1px solid #cbd5e1; box-shadow: 4px 0 20px rgba(0,0,0,.15); }
@@ -1761,7 +2112,8 @@ button.withicon svg, button.ok svg, .older svg, button.icon svg { flex: none; di
 .card .settle .send { display: none; }
 .card.typing .settle .send { display: inline-block; }
 .card.resolved:not(.typing) > textarea:not(.edit, :focus) { display: none; } /* done: no empty reply field */
-.card.typing .settle > :not(.send) { display: none; }
+.card.typing .settle > :not(.send, .tools) { display: none; }
+.card.resolved:not(.typing) .settle .tools { display: none; }
 .checks { display: flex; gap: 14px; flex-wrap: wrap; }
 .older { justify-self: start; border: none; background: none; color: #2563eb; padding: 0; font-size: 12px; }
 .older:hover { text-decoration: underline; }

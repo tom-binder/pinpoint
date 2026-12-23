@@ -91,7 +91,7 @@ try {
     const data = readStore(store);
     const want = !flags.status ? OPEN_STATUSES : flags.status === 'all' ? null : String(flags.status).split(',').map(canonicalStatus).filter(Boolean);
     const comments = (want ? data.comments.filter((c) => want.includes(c.status)) : data.comments).filter((c) => flags.drafts || !isDraft(c));
-    const md = renderMarkdown(data, { lang, comments });
+    const md = renderMarkdown(data, { lang, comments, base: path.dirname(path.resolve(store)) });
     if (flags.out) { fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true }); fs.writeFileSync(flags.out, md); console.log(`${comments.length} → ${flags.out}`); }
     if (flags.json) { fs.writeFileSync(flags.json, JSON.stringify({ ...data, comments }, null, 2) + '\n'); console.log(`${comments.length} → ${flags.json}`); }
     if (!flags.out && !flags.json) process.stdout.write(md);

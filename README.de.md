@@ -103,6 +103,16 @@ Das Panel listet Kommentare nach Status (offen · alle · erledigt), optional nu
 
 Status: `open` → `question` / `in_progress` → `implemented` → `resolved`. Antwortet ein Mensch auf eine `question`, ist der Kommentar wieder offen.
 
+### Farben, Elementnamen, Bilder
+
+Im Composer und in jedem Antwortfeld gibt es drei kleine Knöpfe.
+
+- **Farbe** (Paletten-Icon, oder `#farbe` tippen): im Farbfeld wählen, eine beliebige CSS-Farbe eingeben (HEX, `rgb()`, `hsl()`, `oklch()` …) oder vom Bildschirm aufnehmen (Chrome und Edge, über HTTPS oder auf localhost). Der Code landet im Text, Threads zeigen ihn mit Farbfeld. Der Text bleibt reiner Text, Agenten lesen den Code also unverändert.
+- **Elementnamen:** `#` tippen und einen Namen der Seite wählen (`#product-card__title`), aus `data-ux`, `data-component`, `data-testid` und BEM-Klassen. `#` plus 3, 4, 6 oder 8 Hex-Zeichen ist immer eine Farbe, `#123` ist Kommentar 123, falls es ihn gibt.
+- **Bilder:** einfügen, hineinziehen oder über den Bild-Knopf wählen (PNG, JPEG, WebP, GIF; bis 10 pro Kommentar oder Antwort, je 5 MB, längere Kanten werden auf 2560 px verkleinert). Der Aufnahme-Knopf macht einen Screenshot vom Element des Kommentars, ohne pinpoint darauf, bei Screen-Kommentaren von der sichtbaren Seite. Der Browser fragt jedes Mal um Erlaubnis und bietet das nur über HTTPS oder auf localhost an.
+
+Bilder liegen neben dem Store in `<store>.assets/` und **bleiben lokal**: Der Ordner ignoriert sich in Git selbst, in einem anderen Checkout gibt es also den Kommentar, aber nicht das Bild. Exporte, `pinpoint list` und der Channel nennen Agenten die Dateipfade. Wird ein Kommentar gelöscht, verschwinden auch seine Bilder.
+
 ### Notizen
 
 Der zweite Tab im Panel, **Notizen**, ist ein einfacher Texteditor für alles, was an keinem Element hängt: Ideen, Dinge für später, eine Liste für die nächste Session. Er speichert beim Tippen von selbst (Cmd/Strg+S oder Cmd/Strg+Enter sofort) in eine Markdown-Datei, `<store>.notes.md` neben dem Store, damit ein Agent sie lesen kann. Mit `--notes DATEI` bearbeitet er stattdessen eine beliebige andere Datei, z. B. eine Inbox, aus der dein Agent ohnehin arbeitet. Ändert sich die Datei woanders, während du tippst (etwa weil der Agent einen Punkt als erledigt markiert hat), überschreibt pinpoint sie nicht: Du wählst, ob du jene Fassung lädst oder deine behältst. Ohne eigene Änderungen übernimmt der Editor den neuen Text einfach.

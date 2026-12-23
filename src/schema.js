@@ -187,3 +187,37 @@ export function displayName(target, { full = false } = {}) {
     : `${target?.role || target?.tag || ''} ${target?.label || ''}`.trim();
   return [...(full ? path : path.slice(-1)), own].filter(Boolean).join(SEP);
 }
+
+// ---------- colours and element names inside a text ----------
+const TOKEN = /(^|[^\w&#/-])(#[A-Za-z0-9][\w-]*|(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\([\w\s.,%/+-]{3,60}\))/gi;
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * Split a text into { t: 'text' | 'color' | 'ref', v }. '#' + 3, 4, 6 or 8 hex digits is a colour, '#' + a word an element name.
+ * isNumber(n): is there a comment #n? Then "#123" means that comment, not a colour.
+ */
+export function textTokens(text, isNumber = () => false) {
+  const s = String(text ?? ''), out = [];
+  let last = 0;
+  for (const m of s.matchAll(TOKEN)) {
+    const v = m[2], at = m.index + m[1].length;
+    const t = !v.startsWith('#') ? 'color' : HEX.test(v) ? (/^#\d+$/.test(v) && isNumber(Number(v.slice(1))) ? null : 'color') : /^#[a-z]/i.test(v) ? 'ref' : null;
+    if (!t) continue;
+    if (at > last) out.push({ t: 'text', v: s.slice(last, at) });
+    out.push({ t, v });
+    last = at + v.length;
+  }
+  if (last < s.length) out.push({ t: 'text', v: s.slice(last) });
+  return out;
+}
+
+/** Element names used on the page that can be written as #name: components first by name, no generated ones. */
+export function pageNames(root) {
+  const out = new Set(pageBlocks(root));
+  for (const el of root.querySelectorAll(`[class*="__"], ${ATTRS.map((a) => `[${a}]`).join(', ')}`)) {
+    const own = attrName(el);
+    if (own) out.add(own);
+    for (const c of classesOf(el)) { const b = parseBem(c); if (b) out.add(b.name); }
+  }
+  return [...out].filter((n) => /^[A-Za-z][\w-]*$/.test(n)).sort((a, b) => a.localeCompare(b));
+}

@@ -1,15 +1,17 @@
 // pinpoint · HTTP layer shared by the proxy, the static server and the Vite plugin.
-// Routes under /__pinpoint/: client assets (client.js, schema.js) and the comment API.
+// Routes under /__pinpoint/: client assets (client.js, schema.js, color.js), attached images and the comment API.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStore, writeStore, createComment, findComment, addReply, patchComment, sendRound, agentView, writeAgent } from './store.js';
+import { saveAsset, findAsset, removeAssets, MAX_IMAGE_BYTES } from './assets.js';
 import { readNotes, writeNotes, notesPathFor } from './notes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = {
   '/__pinpoint/client.js': path.join(ROOT, 'client', 'pinpoint.js'),
   '/__pinpoint/schema.js': path.join(ROOT, 'src', 'schema.js'),
+  '/__pinpoint/color.js': path.join(ROOT, 'client', 'vendor', 'vanilla-colorful.js'), // loaded when the colour picker opens
 };
 export const PREFIX = '/__pinpoint/';
 
@@ -47,6 +49,16 @@ function readBody(req) {
   });
 }
 
+/** Raw body up to a limit; the rest of a too large one is read but dropped, so the client gets the answer. */
+function readBinary(req, limit) {
+  return new Promise((resolve, reject) => {
+    let chunks = [], size = 0;
+    req.on('data', (c) => { size += c.length; if (size <= limit) chunks.push(c); else chunks = []; });
+    req.on('end', () => (size > limit ? reject(Object.assign(new Error('Image is larger than 5 MB'), { status: 413 })) : resolve(Buffer.concat(chunks))));
+    req.on('error', reject);
+  });
+}
+
 /**
  * Handle a request if it belongs to pinpoint. Returns true when handled.
  * opts: { store: path to JSON, lang: 'en'|'de' (Markdown log), notes: path to the notes file (default <store>.notes.md) }
@@ -69,6 +81,14 @@ export async function handle(req, res, opts) {
     return true;
   }
 
+  if (url.startsWith('/__pinpoint/assets/') && req.method === 'GET') {
+    const a = findAsset(opts.store, url.slice('/__pinpoint/assets/'.length));
+    if (!a) return send(res, 404, { error: 'Not found' }), true;
+    res.writeHead(200, { 'Content-Type': a.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    res.end(fs.readFileSync(a.file));
+    return true;
+  }
+
   try {
     const human = req.headers['x-pinpoint-human'] === '1';
     if (url === '/__pinpoint/api/agent') {
@@ -85,6 +105,10 @@ export async function handle(req, res, opts) {
         catch (e) { if (e.status === 409) return send(res, 409, { error: e.message, ...e.current, ...where }), true; throw e; }
       }
       return send(res, 405, { error: 'Method not allowed' }), true;
+    }
+    if (url === '/__pinpoint/api/assets' && req.method === 'POST') {
+      if (!/^image\//i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send the image with its image/… content type' }), true; // also keeps other sites out (CORS preflight)
+      return send(res, 201, { file: saveAsset(opts.store, await readBinary(req, MAX_IMAGE_BYTES)) }), true;
     }
     if (url === '/__pinpoint/api/round' && req.method === 'POST') {
       const store = readStore(opts.store);
@@ -117,6 +141,7 @@ export async function handle(req, res, opts) {
     if (req.method === 'DELETE') {
       store.comments.splice(store.comments.indexOf(c), 1);
       save();
+      removeAssets(opts.store, c);
       return send(res, 200, { ok: true }), true;
     }
     send(res, 405, { error: 'Method not allowed' });

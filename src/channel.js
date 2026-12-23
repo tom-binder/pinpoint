@@ -5,6 +5,7 @@
 // Claude Code loads it as a development channel:  claude --dangerously-load-development-channels server:pinpoint
 // Spec: https://code.claude.com/docs/en/channels-reference (research preview – the contract may change).
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 import { readStore, writeStore, findComment, addReply, setStatus, isDraft, writeAgent } from './store.js';
 import { renderMarkdown } from './markdown.js';
@@ -28,6 +29,7 @@ How to work a comment, so the designer sees progress in the panel:
 2. Do the work in the code.
 3. pinpoint_reply with status "implemented" and one sentence on what changed – or status "question" with one concrete question when you need a decision. Never guess on decisions.
 Rules from the comment type: "?:" questions get an answer, no code change; "E:" decisions get options, not code; "I:" ideas are parked – reply that you parked it; "M:" marks a manual change – never overwrite it. Blockers ("!") first.
+Images in a comment are local files with absolute paths: read them before you start. "#card__title" in a text names an element (BEM class, data-ux, data-component or data-testid), "#1e40af" is a colour.
 Only a human sets "resolved". Keep replies short and in the designer's language. Use pinpoint_list to see all open comments; pinpoint_agent to report idle/working/waiting with a note.`;
 
 const TOOLS = [
@@ -125,6 +127,7 @@ export async function runChannel({ store: file, lang = 'en', serverLang, input =
   const notify = (method, params) => write({ method, params });
   const log = (...a) => process.stderr.write(`pinpoint channel: ${a.join(' ')}\n`); // stdout is the protocol
 
+  const base = path.dirname(path.resolve(file)); // absolute image paths, so Claude can read the files
   let seen = snapshot(readStore(file));
   let lastMtime = mtime(file);
   let queued = { round: new Map(), replies: new Map() };
@@ -136,7 +139,7 @@ export async function runChannel({ store: file, lang = 'en', serverLang, input =
   const push = (kind, comments, intro) => {
     if (!comments.length) return;
     const store = readStore(file);
-    const md = renderMarkdown(store, { lang, comments: comments.map((c) => findComment(store, c.id)) });
+    const md = renderMarkdown(store, { lang, base, comments: comments.map((c) => findComment(store, c.id)) });
     notify('notifications/claude/channel', {
       content: `${intro}\n\n${md}`,
       meta: { kind, comments: comments.map((c) => c.number).join(',') },
@@ -221,7 +224,7 @@ export async function runChannel({ store: file, lang = 'en', serverLang, input =
     if (name === 'pinpoint_list') {
       const store = readStore(file);
       const list = store.comments.filter((c) => !isDraft(c) && (args.status === 'all' || OPEN_STATUSES.includes(c.status)));
-      return renderMarkdown(store, { lang, comments: list });
+      return renderMarkdown(store, { lang, base, comments: list });
     }
     if (name === 'pinpoint_agent') {
       const a = writeAgent(file, { state: args.state, comment: args.comment, note: args.note ?? '' });

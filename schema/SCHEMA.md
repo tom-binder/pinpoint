@@ -82,6 +82,10 @@ Aliases: `offen`, `rückfrage`, `in arbeit`, `umgesetzt`/`done` → `implemented
 
 **Element names** (optional, display only): `name` is what the element is called in its component, `path` the components around it, outermost first (up to 4). Source, first match wins: `data-ux`, `data-component`, `data-testid`, BEM class (`block__element`, modifier dropped). Both are recorded when the comment is written; the overlay shows the current name if it has changed. `also` entries can have them too. Elements are never looked up by name.
 
+**Images** (optional): `attachments` on a comment or a reply, up to 10: `[{ "file": "pinpoint.assets/a-….webp", "w": 960, "h": 540, "kind": "upload" | "capture" }]`. `file` is relative to the store's folder; the files are local and may be missing in another checkout. `text` may be empty if there are images. Upload: `POST /__pinpoint/api/assets` with the image as body and its `image/…` content type → `{ file }`.
+
+**Inside a text**, `#` + 3, 4, 6 or 8 hex digits is a colour (also `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`), `#` + a word an element name (`#product-card__price`). Exception: `#123` means comment 123 if it exists. The text itself is stored unchanged.
+
 **Finding an element again** after code changes: `selector` first, accepted only if the element's text still starts with `textSnippet`; otherwise the first element with the same `tag` whose text starts with the snippet; otherwise the stored `position` (pin shown dashed as "element not found").
 
 ## Markdown export

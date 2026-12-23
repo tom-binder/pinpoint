@@ -8,14 +8,14 @@ const T = {
     cols: '| # | ID | Prefix | Type | Status | Element | Author | Date | Replies | Excerpt |',
     element: 'Element', screen: 'Screen (no element)', route: 'Route', section: 'Section', name: 'Name', within: 'in', selector: 'Selector', also: 'Also', more: (n) => `+ ${n} more`,
     snippet: 'Text', page: 'Page', viewport: 'Viewport', context: 'Context', authorDate: 'Author / date', agent: 'Agent', human: 'Designer',
-    none: '_No comments._', figma: 'Figma node', comment: 'Comment', draft: 'draft',
+    none: '_No comments._', figma: 'Figma node', comment: 'Comment', image: 'Image', draft: 'draft',
   },
   de: {
     title: 'Kommentare – Export', comments: 'Kommentare', blockers: 'Blocker', byAi: 'von KI', open: 'offen',
     cols: '| # | ID | Präfix | Typ | Status | Element | Autor | Datum | Antworten | Kurztext |',
     element: 'Element', screen: 'Screen (kein Element)', route: 'Route', section: 'Bereich', name: 'Name', within: 'in', selector: 'Selektor', also: 'Außerdem', more: (n) => `+ ${n} weitere`,
     snippet: 'Text', page: 'Seite', viewport: 'Viewport', context: 'Kontext', authorDate: 'Autor / Datum', agent: 'Agent', human: 'Designer',
-    none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar', draft: 'Entwurf',
+    none: '_Keine Kommentare._', figma: 'Figma-Node', comment: 'Kommentar', image: 'Bild', draft: 'Entwurf',
   },
 };
 
@@ -51,10 +51,11 @@ export function pageLink(g, c) {
   } catch { return null; }
 }
 
-/** Render the store (or a filtered list) as Markdown. */
-export function renderMarkdown(store, { lang = 'en', comments } = {}) {
+/** Render the store (or a filtered list) as Markdown. base: folder of the store, for image paths that work from anywhere. */
+export function renderMarkdown(store, { lang = 'en', comments, base } = {}) {
   const t = T[lang] || T.en;
   const list = comments || store.comments;
+  const images = (x) => (x.attachments || []).map((a, i) => `![${t.image} ${i + 1}](<${base ? `${base}/` : ''}${a.file}>)`);
   const blockers = list.filter((c) => c.blocker).length;
   const ai = list.filter((c) => c.origin === 'ai').length;
   const open = list.filter((c) => OPEN_STATUSES.includes(c.status)).length;
@@ -84,10 +85,11 @@ export function renderMarkdown(store, { lang = 'en', comments } = {}) {
     if (g.textSnippet) out.push(`- **${t.snippet}:** „${g.textSnippet}“`);
     if (g.viewport) out.push(`- **${t.viewport}:** ${g.viewport.width}×${g.viewport.height} px${g.context ? ` · ${t.context}: ${Object.entries(g.context).map(([k, v]) => `${k}=${v}`).join(', ')}` : ''}`);
     out.push(`- **${t.authorDate}:** ${c.author || (c.origin === 'ai' ? t.agent : t.human)} · ${fmtDate(c.createdAt, lang)}`, '');
-    out.push(c.text, '');
+    if (c.text) out.push(c.text, '');
+    if (c.attachments) out.push(...images(c), '');
     for (const r of c.replies) {
       out.push(`> **${r.author || (r.origin === 'ai' ? t.agent : t.human)}** · ${fmtDate(r.createdAt, lang)} (\`${r.id}\`)`, '>');
-      out.push(...r.text.split('\n').map((l) => `> ${l}`), '');
+      out.push(...[...(r.text ? r.text.split('\n') : []), ...images(r)].map((l) => `> ${l}`), '');
     }
   }
   return out.join('\n');

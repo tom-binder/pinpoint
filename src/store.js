@@ -41,7 +41,8 @@ const id = (p) => `${p}-${Date.now().toString(36)}-${crypto.randomBytes(3).toStr
 /** Create a comment from client input. A text prefix (D:, ux!:, [AI-L] …) sets type/blocker unless given explicitly. */
 export function createComment(store, input) {
   const text = String(input.text || '').trim();
-  if (!text) throw httpError(400, 'Comment text must not be empty');
+  const attachments = cleanAttachments(input.attachments);
+  if (!text && !attachments) throw httpError(400, 'Comment text must not be empty');
   const given = normalizeType(input.type);
   const p = parsePrefix(text, [...customTypes(store), ...(isCustomType(given) ? [given] : [])]);
   const type = given || p.type || 'design';
@@ -56,6 +57,7 @@ export function createComment(store, input) {
     status: 'open',
     draft: input.draft ? true : undefined, // collected by the designer, not yet sent to agents
     text: p.type ? p.rest.trim() || text : text,
+    attachments,
     author: input.author ? String(input.author).slice(0, 80) : undefined,
     target: sanitizeTarget(input.target),
     createdAt: now,
@@ -88,10 +90,11 @@ export function setStatus(c, status, { human = false } = {}) {
   c.updatedAt = new Date().toISOString();
 }
 
-export function addReply(c, { text, origin = 'human', author, status }, opts = {}) {
+export function addReply(c, { text, origin = 'human', author, status, attachments: files }, opts = {}) {
   const t = String(text || '').trim();
-  if (!t) throw httpError(400, 'Reply must not be empty');
-  c.replies.push({ id: id('r'), origin: origin === 'ai' ? 'ai' : 'human', author: author || undefined, text: t, createdAt: new Date().toISOString() });
+  const attachments = cleanAttachments(files);
+  if (!t && !attachments) throw httpError(400, 'Reply must not be empty');
+  c.replies.push({ id: id('r'), origin: origin === 'ai' ? 'ai' : 'human', author: author || undefined, text: t, attachments, createdAt: new Date().toISOString() });
   if (origin === 'ai') send(c); // the agent has seen it
   if (status) setStatus(c, status, opts);
   else if (c.status === 'question' && origin !== 'ai') c.status = 'open'; // designer answered a question
@@ -167,6 +170,16 @@ export function agentView(file, now = Date.now()) {
   if (!a) return null;
   const last = Date.parse(a.heartbeatAt || a.updatedAt || 0);
   return { ...a, stale: !(now - last < AGENT_STALE_MS) };
+}
+
+/** Attached images: only files pinpoint saved itself (see assets.js), up to 10. */
+function cleanAttachments(list) {
+  const size = (n) => (Number.isFinite(n) && n > 0 ? Math.round(n) : undefined);
+  const out = (Array.isArray(list) ? list : [])
+    .filter((a) => typeof a?.file === 'string' && /^[^/\\]+\.assets\/a-[a-z0-9]+-[a-f0-9]+\.(png|jpg|webp|gif)$/.test(a.file))
+    .slice(0, 10)
+    .map((a) => ({ file: a.file, w: size(a.w), h: size(a.h), kind: a.kind === 'capture' ? 'capture' : 'upload' }));
+  return out.length ? out : undefined;
 }
 
 /** Element name and the components around it: short strings only. */
